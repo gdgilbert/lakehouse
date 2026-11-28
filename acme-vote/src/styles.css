@@ -884,3 +884,8 @@ table.standings .win { font-weight: 700; color: var(--green); }
   .w-bands { margin-top: 2px; }
   .dv-head, .dv-head-track { height: 24px; }
 }
+
+/* The median label sits left of its line, the 3 × median label right of its line */
+.dv-label.left { transform: translateX(calc(-100% + 4px)); text-align: right; }
+.dv-label.right { transform: translateX(-4px); text-align: left; }
+.tv-zero { font-style: normal; font-size: 14px; color: var(--dollar-light); animation: fadeIn 0.8s both; }

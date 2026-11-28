@@ -268,8 +268,8 @@ function VizDollars({ step }) {
       <div className="slide-morph-row givers dv-head">
         <span /><span />
         <div className="dv-head-track">
-          <span className={`dv-label${step >= 1 ? ' on' : ''}`} style={{ left: line(MEDIAN) }}>median<br />{dollars(MEDIAN)}</span>
-          <span className={`dv-label${step >= 2 ? ' on' : ''}`} style={{ left: line(3 * MEDIAN) }}>3 × median<br />{dollars(3 * MEDIAN)}</span>
+          <span className={`dv-label left${step >= 1 ? ' on' : ''}`} style={{ left: line(MEDIAN) }}>median<br />{dollars(MEDIAN)}</span>
+          <span className={`dv-label right${step >= 2 ? ' on' : ''}`} style={{ left: line(3 * MEDIAN) }}>3 × median<br />{dollars(3 * MEDIAN)}</span>
         </div>
         <span /><span />
       </div>
@@ -309,7 +309,11 @@ function VizTotal({ step }) {
           <span className="tv-dots">
             <span className="slide-chips tv-pv">{Array.from({ length: c.pv }, (_, k) => <i key={k} className="gold" style={ms(500 + i * 120 + k * 90)} />)}</span>
             <span className="tv-plus" style={ms(1500)}>+</span>
-            <span className="slide-chips tv-dv">{Array.from({ length: c.dv }, (_, k) => <i key={k} className="dollar" style={ms(1900 + i * 140 + k * 110)} />)}</span>
+            <span className="slide-chips tv-dv">
+              {c.dv === 0
+                ? <em className="tv-zero" style={ms(1900 + i * 140)}>0</em>
+                : Array.from({ length: c.dv }, (_, k) => <i key={k} className="dollar" style={ms(1900 + i * 140 + k * 110)} />)}
+            </span>
           </span>
           <span className="slide-morph-value tv-sum" style={ms(2900 + i * 120)}>{c.votes}</span>
         </div>
