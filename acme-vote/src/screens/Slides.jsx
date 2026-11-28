@@ -805,12 +805,14 @@ function Slideshow({ slides, lastLabel, onDone, onSkip }) {
   const lastSlide = i === slides.length - 1;
   const next = () => {
     busy.until = 0; // timers from the step being left no longer count
+    setSettled(false); // hide the ready marker in this same render, before the text moves
     if (!lastStep) setStep(step + 1);
     else if (!lastSlide) { setI(i + 1); setStep(0); setVizStep(-1); }
     else onDone();
   };
   const back = () => {
     busy.until = 0;
+    setSettled(false);
     instant.current = true;
     if (step > 0) setStep(step - 1);
     else if (i > 0) { setI(i - 1); setStep(slides[i - 1].steps.length - 1); }
@@ -831,7 +833,7 @@ function Slideshow({ slides, lastLabel, onDone, onSkip }) {
         <div className={`slides-viz${s.carry ? ' carry' : ''}`}>{(vizStep >= 0 || s.carry) && s.viz(Math.min(vizStep, s.steps.length - 1), step)}</div>
       </div>
       {/* outside the scrolling area, so it never moves */}
-      <button className="slides-replay-btn" onClick={() => { busy.until = 0; setStep(0); setVizStep(-1); setReplay(replay + 1); }} aria-label="Replay this slide" title="Replay">
+      <button className="slides-replay-btn" onClick={() => { busy.until = 0; setSettled(false); setStep(0); setVizStep(-1); setReplay(replay + 1); }} aria-label="Replay this slide" title="Replay">
         <ReplayIcon />
       </button>
       </div>
