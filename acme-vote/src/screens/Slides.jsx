@@ -582,50 +582,46 @@ function VizGauge({ step }) {
 }
 
 /**
- * All five churches climb to 4% (step 1): their percentage votes rise to 4, and as
- * their gifts grow, so do their dollar votes (the median gift of all 17 churches
- * rises to $10,800). Step 2: the percentage votes, now equal, flash together; the
- * dollar votes are the only difference left, and each church's total appears.
+ * The last slide: each church's whole vote, built one part per step. Step 0 gives
+ * every church its 1 church vote; step 1 adds its percentage votes (gold); step 2
+ * its dollar votes (blue); step 3 totals both counts. Space for every part is
+ * reserved from the start, so nothing moves as the parts appear.
  */
-const DV_AT_4 = { Emmanuel: 2, Covenant: 2, Hope: 1, Harbor: 1, Grace: 0 };
-function VizEveryone({ step }) {
-  const climb = useTimeline([400, 2000, 3600, 4800], step === 1 ? 'climb' : 'x', step === 1);
-  const settle = useTimeline([1600, 3000], step === 2 ? 'settle' : 'y', step === 2);
-  const level = step === 0 ? 0 : step === 1 ? Math.min(climb, 3) : 3; // climbing stages 0..3
-  const grown = (step === 1 && climb >= 4) || step >= 2; // dollar votes follow the bigger gifts
-  const flashing = step === 2 && settle < 1;
-  const totals = step === 2 && settle >= 2;
-  const pctAt = (c) => { const top = Math.max(4, c.pct); return c.pct + ((top - c.pct) * level) / 3; };
-  const pvAt = (c) => { const p = pctAt(c); return p < 2 ? 1 : p < 3 ? 2 : p < 4 ? 3 : 4; };
-  const dvAt = (c) => (grown ? DV_AT_4[c.short] : c.dv);
+function VizFinale({ step }) {
+  const sizes = FIVE.map((c) => Math.round(churchPx(c.budget) * 0.7));
+  const tallest = Math.max(...sizes);
   return (
-    <div className={`slide-everyone${flashing ? ' flash' : ''}${settle >= 1 && step === 2 ? ' dpulse' : ''}`}>
-      {FIVE.map((c) => (
-        <div className="slide-every-row" key={c.short}>
-          <b>{c.short}</b>
-          <span className="slide-weight-pct">{`${pctAt(c).toFixed(1)}%`}</span>
-          <span className="slide-chips steady">
-            {[0, 1, 2, 3].map((k) => <i key={k} className={k < pvAt(c) ? 'gold' : 'off'} />)}
-            <span className="every-gap" />
-            {[0, 1].map((k) => <i key={`d${k}`} className={k < dvAt(c) ? 'dollar' : 'off'} />)}
-          </span>
-          <span className={`every-total${totals ? ' on' : ''}`}>{4 + DV_AT_4[c.short]}</span>
+    <div className="fin">
+      <div className="fin-cols">
+        {FIVE.map((c, i) => (
+          <div className="fin-col" key={c.short}>
+            <div className="fin-icon" style={{ height: tallest }}><Church size={sizes[i]} delay={100 + i * 120} /></div>
+            <b className="fin-name">{c.short}</b>
+          </div>
+        ))}
+      </div>
+      <div className="fin-band">
+        <div className="fin-label">Church count{step >= 3 && <b style={ms(300)}> · 5 votes</b>}</div>
+        <div className="fin-cols">
+          {FIVE.map((c, i) => (
+            <div className="fin-col" key={c.short}><span className="fin-dots"><i className="white" style={ms(400 + i * 180)} /></span></div>
+          ))}
         </div>
-      ))}
-    </div>
-  );
-}
-
-function VizFinal({ step }) {
-  return (
-    <div className="slide-final">
-      <Dots n={5} from={200} tone="white" step={160} />
-      {step >= 1 && <span className="slide-two-plus" style={ms(100)}>+</span>}
-      {step >= 1 && (
-        <span className="slide-chips">
-          {Array.from({ length: TOTAL_VOTES }, (_, k) => <i key={k} className={k < TOTAL_PV ? 'gold' : 'dollar'} style={ms(300 + k * 90)} />)}
-        </span>
-      )}
+      </div>
+      <div className="fin-band">
+        <div className="fin-label">Weighted count{step >= 3 && <b style={ms(700)}> · {TOTAL_VOTES} votes</b>}</div>
+        <div className="fin-cols fin-weighted">
+          {FIVE.map((c, i) => (
+            <div className="fin-col" key={c.short}>
+              <span className="fin-dots">
+                {step >= 1 && Array.from({ length: c.pv }, (_, k) => <i key={`p${k}`} className="gold" style={ms(300 + i * 200 + k * 120)} />)}
+                {step >= 2 && Array.from({ length: c.dv }, (_, k) => <i key={`d${k}`} className="dollar" style={ms(300 + i * 240 + k * 150)} />)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="fin-need">{step >= 3 ? <span style={ms(1500)}>A decision needs both.</span> : '\u00a0'}</div>
     </div>
   );
 }
@@ -651,17 +647,13 @@ const OUTRO = [
   },
   {
     title: 'Double Majority Voting',
-    steps: [['Every church has a voice.'], ['Commitment has weight.'], ['The more churches share in the work, the closer the two counts come to one.', { t: 'A decision needs both.', delay: 1800 }]],
-    viz: (step) => <VizFinal step={step} />,
-  },
-  {
-    title: 'If every church gave 4%',
     steps: [
-      ['Here are the five churches as they are.'],
-      ['Now every church gives a larger share of its budget, until each gives 4% and has 4 percentage votes. Their larger gifts earn more dollar votes too.'],
-      ['The percentage votes are now equal. Only the dollar votes differ, by at most 2, so the weighted count comes closer to one church, one vote.'],
+      ['Every church has a voice: one vote in the church count, whatever its size.'],
+      ['Commitment has weight: 1 to 4 percentage votes, for the share of its budget a church gives.'],
+      ['The size of the gift adds a little: up to 2 dollar votes.'],
+      ['Every decision is counted both ways, and to pass, it needs a majority of both.'],
     ],
-    viz: (step) => <VizEveryone step={step} />,
+    viz: (step) => <VizFinale step={step} />,
   },
 ];
 
