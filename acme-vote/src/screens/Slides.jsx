@@ -8,13 +8,14 @@ import * as api from '../server/api.js';
 // churches, which also appear in the ballots (see src/server/seed.js).
 
 // pv: percentage votes (share of budget given); dv: dollar votes (gift compared with
-// the median gift of all 17 sample churches, $10,000); votes: weighted votes, pv + dv.
+// the median gift of all 17 sample churches, $10,000, which is also Harbor's gift and
+// the middle of these five); votes: weighted votes, pv + dv.
 const MEDIAN = 10000;
 const FIVE = [
   { short: 'Emmanuel', budget: 2400000, gives: 36000, pct: 1.5, pv: 1, dv: 2 },
   { short: 'Covenant', budget: 1800000, gives: 27000, pct: 1.5, pv: 1, dv: 1 },
   { short: 'Hope', budget: 400000, gives: 8800, pct: 2.2, pv: 2, dv: 0 },
-  { short: 'Harbor', budget: 350000, gives: 10850, pct: 3.1, pv: 3, dv: 1 },
+  { short: 'Harbor', budget: 320000, gives: 10000, pct: 3.1, pv: 3, dv: 1 },
   { short: 'Grace', budget: 200000, gives: 9000, pct: 4.5, pv: 4, dv: 0 },
 ].map((c) => ({ ...c, votes: c.pv + c.dv }));
 const TOTAL_PV = FIVE.reduce((s, c) => s + c.pv, 0);
@@ -364,68 +365,78 @@ function BigMark({ kind, delay = 0, at }) {
   );
 }
 
-/**
- * One count as a band: each church's votes in its column, colored green (Yes)
- * or red (No) once it votes, in their own colors before that. When every church
- * has voted, the band shows the Yes tally, whether that is a majority, and a
- * meter with a mark at half: Yes has a majority when the green passes the mark.
- */
-function VoteBand({ label, weighted, votes, meters, delay = 0 }) {
+/** One count's result: the Yes tally, whether it is a majority, and a meter with a mark at half. */
+function CountMeter({ label, weighted, votes, delay = 0 }) {
   const all = FIVE.every((c) => votes[c.short]);
   const size = (c) => (weighted ? c.votes : 1);
   const total = FIVE.reduce((t, c) => t + size(c), 0);
   const yes = FIVE.reduce((t, c) => t + (votes[c.short] === 'yes' ? size(c) : 0), 0);
   const majority = 2 * yes > total;
-  const shown = meters && all;
   return (
-    <div className="fin-band vb-band">
-      <div className="fin-label vb-head">
+    <div className="vg-count">
+      <div className="vg-count-head">
         <span>{label}</span>
-        <span className="vb-tally" key={shown ? FIVE.map((c) => votes[c.short]).join() : 'none'} style={shown ? ms(delay + 1500) : undefined}>
-          {shown ? <>{yes} of {total} Yes <em className={majority ? 'maj' : 'nomaj'}>{majority ? 'Majority' : 'No majority'}</em></> : '\u00a0'}
+        <span className="vb-tally" key={all ? FIVE.map((c) => votes[c.short]).join() : 'none'} style={all ? ms(delay + 1500) : undefined}>
+          {all ? <>{yes} of {total} Yes <em className={majority ? 'maj' : 'nomaj'}>{majority ? 'Majority' : 'No majority'}</em></> : '\u00a0'}
         </span>
       </div>
-      <div className={`fin-cols${weighted ? ' fin-weighted' : ''}`}>
-        {FIVE.map((c, i) => {
-          const v = votes[c.short];
-          const tone = (k) => (v || (!weighted ? 'white' : k < c.pv ? 'gold' : 'dollar'));
-          return (
-            <div className="fin-col" key={c.short}>
-              <span className="fin-dots">
-                {Array.from({ length: size(c) }, (_, k) => (
-                  <i key={k} className={`vb-dot ${tone(k)}`} style={{ transitionDelay: td(delay + 300 + i * 170 + k * 40) }} />
-                ))}
-              </span>
-            </div>
-          );
-        })}
+      <div className="vb-meter">
+        <i className="vb-yes" style={{ width: all ? `${(yes / total) * 100}%` : 0, transitionDelay: td(delay + 1100) }} />
+        <i className="vb-no" style={{ width: all ? `${((total - yes) / total) * 100}%` : 0, transitionDelay: td(delay + 1100) }} />
+        <b className="vb-half" />
       </div>
-      {meters && (
-        <div className="vb-meter">
-          <i className="vb-yes" style={{ width: shown ? `${(yes / total) * 100}%` : 0, transitionDelay: td(delay + 1100) }} />
-          <i className="vb-no" style={{ width: shown ? `${((total - yes) / total) * 100}%` : 0, transitionDelay: td(delay + 1100) }} />
-          <b className="vb-half" />
-        </div>
-      )}
     </div>
   );
 }
 
-/** The five churches over a church count band and a weighted count band, with an optional big mark. */
-function VoteBands({ church = {}, weighted = {}, meters = true, mark, markKey, markAt, markDelay = 2600, delay = 0, caption }) {
+/**
+ * The five churches in columns: each church, its church vote, and its weighted
+ * votes (gold percentage votes, blue dollar votes). A green (Yes) or red (No) box
+ * surrounds a church and the votes it casts. When a church's two kinds of votes
+ * go different ways, each kind gets its own box: the church vote's box takes in
+ * the church, the weighted votes' box sits below it. Under the churches, each
+ * count shows its tally and meter once every church has voted in it.
+ */
+function VoteBands({ church = {}, weighted = {}, meters = true, mark, markKey, markAt, markDelay = 2600, delay = 0 }) {
   return (
-    <div className="fin vb">
-      <div className="fin-cols">
-        {FIVE.map((c) => (
-          <div className="fin-col" key={c.short}>
-            <div className="fin-icon vb-icon"><Church size={Math.round(churchPx(c.budget) * 0.4)} /></div>
-            <b className="fin-name">{c.short}</b>
-          </div>
-        ))}
+    <div className="vb">
+      <div className="vg">
+        <span className="vg-gutter vg-r2">Church</span>
+        <span className="vg-gutter vg-r3">Weighted</span>
+        <span className="vg-band vg-r2" />
+        <span className="vg-band vg-r3" />
+        {FIVE.map((c, i) => {
+          const cv = church[c.short];
+          const wv = weighted[c.short];
+          const same = cv && cv === wv;
+          const col = { gridColumn: i + 2 };
+          const tdl = { transitionDelay: td(delay + 300 + i * 170) };
+          return (
+            <React.Fragment key={c.short}>
+              <span className={`vg-box full ${same ? cv : 'none'}`} style={{ ...col, ...tdl }} />
+              <span className={`vg-box top ${cv && !same ? cv : 'none'}`} style={{ ...col, ...tdl }} />
+              <span className={`vg-box bottom ${wv && !same ? wv : 'none'}`} style={{ ...col, ...tdl }} />
+              <div className="vg-cell vg-r1" style={col}>
+                <div className="vb-icon"><Church size={Math.round(churchPx(c.budget) * 0.4)} /></div>
+                <b className="fin-name">{c.short}</b>
+              </div>
+              <div className="vg-cell vg-r2" style={col}><span className="fin-dots"><i className="white" /></span></div>
+              <div className="vg-cell vg-r3" style={col}>
+                <span className="fin-dots">
+                  {Array.from({ length: c.pv }, (_, k) => <i key={`p${k}`} className="gold" />)}
+                  {Array.from({ length: c.dv }, (_, k) => <i key={`d${k}`} className="dollar" />)}
+                </span>
+              </div>
+            </React.Fragment>
+          );
+        })}
       </div>
-      <VoteBand label="Church count" votes={church} meters={meters} delay={delay} />
-      <VoteBand label="Weighted count" weighted votes={weighted} meters={meters} delay={delay} />
-      {caption && <div className="fin-need vb-caption"><span key={markKey} style={ms(markDelay + 400)}>{caption}</span></div>}
+      {meters && (
+        <div className="vg-counts">
+          <CountMeter label="Church count" votes={church} delay={delay} />
+          <CountMeter label="Weighted count" weighted votes={weighted} delay={delay} />
+        </div>
+      )}
       <BigMark kind={mark} delay={markDelay} at={markAt} key={`${mark}-${markKey}`} />
     </div>
   );
@@ -510,8 +521,8 @@ const INTRO = [
     title: 'Dollar votes count the size of the gift',
     steps: [
       ['Each church can also earn up to 2 dollar votes for the size of its gift.'],
-      ['A gift of at least the median gift of all member churches, $10,000, earns 1. Grace and Hope fall just short.'],
-      ['A gift of three times the median, $30,000, earns 2. Only Emmanuel gives that much.'],
+      ['The median is the middle gift, here Harbor\u2019s $10,000. A gift at least that large earns 1. Grace and Hope fall just short.'],
+      ['Three times the median, $30,000, earns 2. Only Emmanuel gives that much.'],
     ],
     viz: (step) => <VizDollars step={step} />,
   },
@@ -710,7 +721,11 @@ function ReplayIcon() {
 /** All of a slide's sentences, laid out from the start so nothing moves when one
  *  appears. Sentences for later steps are invisible until their step; the current
  *  step's sentences fade in (some after a delay). */
-function Captions({ steps, step }) {
+function Captions({ steps, step, ready }) {
+  // The ready marker sits after the last sentence shown so far. Its space is always
+  // there, so nothing moves when it appears.
+  let anchor = -1;
+  steps.forEach((parts, k) => { if (k <= step && parts.length) anchor = k; });
   return (
     <p className="slides-text">
       {steps.map((parts, k) => parts.map((part, j) => {
@@ -718,9 +733,15 @@ function Captions({ steps, step }) {
         const delay = typeof part === 'string' ? 0 : part.delay;
         const cls = k < step ? 'old' : k === step ? 'new' : 'future';
         return (
-          <span key={`${k}-${j}`} className={`slides-cap ${cls}`} style={k === step ? ms(150 + delay) : undefined}>
-            {text}{' '}
-          </span>
+          <React.Fragment key={`${k}-${j}`}>
+            <span className={`slides-cap ${cls}`} style={k === step ? ms(150 + delay) : undefined}>
+              {text}{k === anchor && j === parts.length - 1 ? '' : ' '}
+            </span>
+            {k === anchor && j === parts.length - 1 && (
+              <span className={`slides-ready${ready ? ' on' : ''}`} aria-hidden="true"><i /></span>
+            )}
+            {k === anchor && j === parts.length - 1 && ' '}
+          </React.Fragment>
         );
       }))}
     </p>
@@ -791,7 +812,7 @@ function Slideshow({ slides, lastLabel, onDone, onSkip }) {
       <div className="slides-stage">
       <div className="slides-body" key={`${i}-${replay}`} ref={bodyRef}>
         <h1 className="slides-title">{s.title}</h1>
-        <Captions steps={s.steps} step={step} />
+        <Captions steps={s.steps} step={step} ready={settled} />
         <div className={`slides-viz${s.carry ? ' carry' : ''}`}>{(vizStep >= 0 || s.carry) && s.viz(Math.min(vizStep, s.steps.length - 1))}</div>
       </div>
       {/* outside the scrolling area, so it never moves */}

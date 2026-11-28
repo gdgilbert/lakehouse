@@ -23,8 +23,10 @@ const C = (id, name, city, region, delegate, budget, contributions, opts = {}) =
 //   small-low   small churches that give under 2% [1 + 0]
 //   mid         mid-size churches that give 2% to under 4% [2 or 3, + 0 or 1]
 //   small-high  small churches that give 4% or more [4 + 0 or 1]
-// The median contribution is exactly $10,000 (Redeemer's), so three times the
-// median is $30,000; only Emmanuel gives that much. Grace, at $9,000, is just
+// The median contribution (the middle gift of the 17, not the average) is exactly
+// $10,000, given by both Redeemer and Harbor, so three times the median is
+// $30,000; only Emmanuel gives that much. Among the five churches in the
+// slideshow, Harbor's $10,000 is also the middle gift. Grace, at $9,000, is just
 // under the median and has no dollar votes.
 export const GROUPS = {
   'large-low': 'Large churches giving under 2%',
@@ -50,7 +52,7 @@ export function seedChurches() {
     C('c12', 'Faith Reformed Church', 'Tulsa, OK', 'Southwest', 'Stephen Carter', 1200000, 21600, g('large-low', '0000-0012')),
     C('c13', 'Sovereign Grace Church', 'Albuquerque, NM', 'Southwest', 'Paul Herrera', 300000, 4500, g('small-low', '0000-0013')),
     C('c14', 'Mesa Bible Fellowship', 'Mesa, AZ', 'Southwest', 'Nathan Brooks', 260000, 10400, g('small-high', '0000-0014')),
-    C('c15', 'Harbor Church', 'Tacoma, WA', 'West', 'Aaron Fischer', 350000, 10850, g('mid', '0000-0015')),
+    C('c15', 'Harbor Church', 'Tacoma, WA', 'West', 'Aaron Fischer', 320000, 10000, g('mid', '0000-0015')),
     C('c16', 'Christ the King Church', 'Boise, ID', 'West', 'Luke Yamamoto', 180000, 9000, g('small-high', '0000-0016')),
     C('c17', 'New Life Fellowship', 'Fresno, CA', 'West', 'Caleb Morris', 180000, 2700, g('small-low', '0000-0017')),
   ];

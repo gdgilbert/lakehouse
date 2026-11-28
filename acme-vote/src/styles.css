@@ -924,3 +924,34 @@ table.standings .win { font-weight: 700; color: var(--green); }
 @keyframes markIn { from { opacity: 0; transform: scale(0.4); } }
 @media (prefers-reduced-motion: reduce) { .vb-mark, .vb-tally { animation: none; } .fin-dots i.vb-dot, .vb-meter i { transition: none; } }
 @media (max-height: 720px) { .vb .fin-band { padding: 5px 4px 6px; } .vb .fin-label { padding-bottom: 5px; } .vb-meter { margin-top: 7px; } .vb .fin-name { font-size: 13px; } }
+
+/* Ready marker: a small gold spinner after the text when it is time to tap Next */
+.slides-ready { display: inline-block; width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; }
+.slides-ready i { display: block; width: 100%; height: 100%; border-radius: 50%; border: 2.5px solid rgba(193,154,63,0.25); border-top-color: var(--gold); opacity: 0; transition: opacity 0.6s; }
+.slides-ready.on i { opacity: 1; animation: readySpin 1.1s linear infinite; }
+@keyframes readySpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .slides-ready.on i { animation: none; border-color: var(--gold); } }
+
+/* Vote grid: churches in columns, a box around each church and the votes it casts */
+.vg { position: relative; display: grid; grid-template-columns: 16px repeat(5, 1fr); grid-template-rows: auto auto auto; column-gap: 4px; row-gap: 6px; }
+.vg-r1 { grid-row: 1; } .vg-r2 { grid-row: 2; } .vg-r3 { grid-row: 3; }
+.vg-band { grid-column: 2 / 7; background: rgba(255,255,255,0.05); border-radius: 6px; }
+.vg-gutter { grid-column: 1; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.6); font-weight: 600; text-align: center; align-self: center; }
+.vg-cell { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 6px 0; }
+.vg-r1.vg-cell { padding: 4px 0 2px; }
+.vg-r3.vg-cell .fin-dots { min-height: calc(4 * 16px + 3 * 5px); }
+.vg-box { position: relative; z-index: 2; border: 2.5px solid transparent; border-radius: 8px; margin: -3px 1px; pointer-events: none; transition: border-color 0.8s, background-color 0.8s, opacity 0.8s; opacity: 0; }
+.vg-box.full { grid-row: 1 / 4; }
+.vg-box.top { grid-row: 1 / 3; }
+.vg-box.bottom { grid-row: 3; }
+.vg-box.yes { opacity: 1; border-color: var(--vote-yes); background-color: rgba(76,183,130,0.16); }
+.vg-box.no { opacity: 1; border-color: var(--vote-no); background-color: rgba(224,97,79,0.16); }
+.vg-counts { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.vg-count-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.7); font-weight: 600; }
+.vg-count .vb-meter { margin: 6px 0 0; }
+@media (max-height: 720px) { .vg { row-gap: 4px; } .vg-cell { padding: 4px 0; } .vg-counts { gap: 6px; margin-top: 8px; } }
+@media (prefers-reduced-motion: reduce) { .vg-box { transition: none; } }
+.vg .fin-name { font-size: 12px; white-space: nowrap; }
+.vb-mark { z-index: 5; }
+.vg-count-head { justify-content: flex-start; gap: 12px; } /* keeps the right end clear of the replay button */
+@media (max-height: 720px) { .slide-morph.dollars { gap: 4px; } }

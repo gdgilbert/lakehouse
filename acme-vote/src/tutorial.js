@@ -31,7 +31,7 @@ function weightPages(church) {
     },
     {
       title: 'Dollar votes: 0 to 2',
-      body: `Dollar votes come from the size of the gift, compared with the median gift of all Member Churches, which was ${money(m)}. Under the median is 0 votes; from the median up to three times the median (${money(3 * m)}) is 1; three times the median or more is 2.` +
+      body: `Dollar votes come from the size of the gift, compared with the median gift of all Member Churches (the middle gift when they are listed in order, not the average), which was ${money(m)}. Under the median is 0 votes; from the median up to three times the median (${money(3 * m)}) is 1; three times the median or more is 2.` +
         (fixed ? '' : ` ${church.name} gave ${money(church.contributions)}, ${church.dollarVotes === 0 ? `under the median, so it has none.` : `so it has ${church.dollarVotes}.`}`),
     },
     {
