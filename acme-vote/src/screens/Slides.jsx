@@ -397,7 +397,7 @@ function CountMeter({ label, weighted, votes, delay = 0 }) {
  * the church, the weighted votes' box sits below it. Under the churches, each
  * count shows its tally and meter once every church has voted in it.
  */
-function VoteBands({ church = {}, weighted = {}, meters = true, mark, markKey, markAt, markDelay = 2600, delay = 0 }) {
+function VoteBands({ church = {}, weighted = {}, meters = true, mark, markKey, markAt, markDelay = 2600, delay = 0, circles = [] }) {
   return (
     <div className="vb">
       <div className="vg">
@@ -430,6 +430,12 @@ function VoteBands({ church = {}, weighted = {}, meters = true, mark, markKey, m
             </React.Fragment>
           );
         })}
+        {circles.map((o) => (
+          <span key={`${o.row}-${o.from}`} className={`vg-circle r${o.row}${o.on ? ' on' : ''}`}
+            style={{ gridRow: o.row, gridColumn: `${o.from + 2} / ${o.to + 3}` }}>
+            <b>{o.label}</b>
+          </span>
+        ))}
       </div>
       {meters && (
         <div className="vg-counts">
@@ -456,20 +462,26 @@ function VizOneWay({ step }) {
 /** Can one set of churches win the church count and a different set win the weighted count? No. */
 function VizOneSet({ step }) {
   if (step < 0) return <VoteBands />;
+  const yes = slate(['Emmanuel', 'Covenant', 'Hope']); // every church casts all its votes one way
+  const circles = [
+    // a church count majority taken from the three churches that voted Yes...
+    { row: 2, from: 0, to: 2, label: '3 of 5', on: step >= 1 },
+    // ...and a weighted majority taken from two churches that voted No
+    { row: 3, from: 3, to: 4, label: '8 of 15', on: step >= 2 },
+  ];
   return (
-    <VoteBands
-      church={slate(['Emmanuel', 'Covenant', 'Hope'])}
-      weighted={step >= 1 ? slate(['Harbor', 'Grace']) : {}}
-      mark={step === 1 ? 'ask' : step >= 2 ? 'x' : null} markAt="30%"
-      markDelay={step === 1 ? 2600 : 300} />
+    <VoteBands church={yes} weighted={yes} circles={circles}
+      mark={step === 2 ? 'ask' : step >= 3 ? 'x' : null} markAt="50%"
+      markDelay={step === 2 ? 2400 : 300} />
   );
 }
 
 /** Three ways the same five churches might vote: only one set wins both counts. */
 const SCENARIOS = [null, ['Harbor', 'Grace'], ['Emmanuel', 'Covenant', 'Hope'], ['Emmanuel', 'Covenant', 'Grace']];
-function VizWhyBoth({ step }) {
+function VizWhyBoth({ step, next }) {
   const yes = SCENARIOS[step];
-  if (!yes) return <VoteBands />;
+  // When Next is tapped, clear the last result at once, so each vote starts fresh.
+  if (!yes || next > step) return <VoteBands />;
   const pass = step === 3;
   return (
     <VoteBands church={slate(yes)} weighted={slate(yes)} mark={pass ? 'check' : 'x'} markKey={step} markDelay={3000} markAt="30%" />
@@ -550,9 +562,10 @@ const INTRO = [
   {
     title: 'One set of churches must win both',
     steps: [
-      ['Could Yes win the church count with one set of churches\u2026'],
-      ['\u2026and the weighted count with a different set?'],
-      ['No: Emmanuel would vote Yes in one count and No in the other. One set of churches, casting all their votes for Yes, must win both counts.'],
+      ['Here Emmanuel, Covenant and Hope vote Yes, and Harbor and Grace vote No.'],
+      ['Could Yes take a church count majority from these three\u2026'],
+      ['\u2026and a weighted majority from Harbor and Grace?'],
+      ['No. Harbor and Grace voted No with all their votes. Yes needs one set of churches to win both counts.'],
     ],
     viz: (step) => <VizOneSet step={step} />,
   },
@@ -564,7 +577,7 @@ const INTRO = [
       ['Here, churches at lower commitment levels win the church count, but not the weighted count.'],
       ['Here, the two largest churches and the smallest together win both counts.'],
     ],
-    viz: (step) => <VizWhyBoth step={step} />,
+    viz: (step, next) => <VizWhyBoth step={step} next={next} />,
   },
   {
     title: 'Now try it',
@@ -738,7 +751,9 @@ function Captions({ steps, step, ready }) {
               {text}{k === anchor && j === parts.length - 1 ? '' : ' '}
             </span>
             {k === anchor && j === parts.length - 1 && (
-              <span className={`slides-ready${ready ? ' on' : ''}`} aria-hidden="true"><i /></span>
+              <span className={`slides-ready${ready ? ' on' : ''}`} aria-hidden="true">
+                <svg viewBox="0 0 20 14"><path d="M1 7h15M11 2l5 5-5 5" /></svg>
+              </span>
             )}
             {k === anchor && j === parts.length - 1 && ' '}
           </React.Fragment>
@@ -813,7 +828,7 @@ function Slideshow({ slides, lastLabel, onDone, onSkip }) {
       <div className="slides-body" key={`${i}-${replay}`} ref={bodyRef}>
         <h1 className="slides-title">{s.title}</h1>
         <Captions steps={s.steps} step={step} ready={settled} />
-        <div className={`slides-viz${s.carry ? ' carry' : ''}`}>{(vizStep >= 0 || s.carry) && s.viz(Math.min(vizStep, s.steps.length - 1))}</div>
+        <div className={`slides-viz${s.carry ? ' carry' : ''}`}>{(vizStep >= 0 || s.carry) && s.viz(Math.min(vizStep, s.steps.length - 1), step)}</div>
       </div>
       {/* outside the scrolling area, so it never moves */}
       <button className="slides-replay-btn" onClick={() => { busy.until = 0; setStep(0); setVizStep(-1); setReplay(replay + 1); }} aria-label="Replay this slide" title="Replay">
