@@ -372,10 +372,13 @@ export function Toggle({ label, checked, onChange, hint }) {
   );
 }
 
-export function WeightPips({ n }) {
+/** A church's weighted votes: up to 4 percentage votes (gold), then up to 2 dollar votes (blue). */
+export function WeightPips({ percent, dollar = 0 }) {
   return (
-    <div className="weight-pips" aria-label={`${n} of 4 votes`}>
-      {[1, 2, 3, 4].map((i) => <i key={i} className={i <= n ? 'on' : ''} />)}
+    <div className="weight-pips" aria-label={`${percent} percentage ${percent === 1 ? 'vote' : 'votes'} and ${dollar} dollar ${dollar === 1 ? 'vote' : 'votes'}`}>
+      {[1, 2, 3, 4].map((i) => <i key={i} className={i <= percent ? 'on' : ''} />)}
+      <span className="weight-pips-gap" />
+      {[1, 2].map((i) => <i key={`d${i}`} className={i <= dollar ? 'on dollar' : 'dollar-off'} />)}
     </div>
   );
 }
@@ -499,7 +502,7 @@ export function CountedWays({ ballot }) {
   } else if (r.weightedPass && !r.churchPass) {
     lesson = 'Counting weighted votes alone, this would have passed, though most churches voted No. The church count keeps a few churches at higher commitment levels from overruling everyone else.';
   } else if (ballot.story === 'size' && !r.passed) {
-    lesson = 'The three largest churches backed this. Size counted for nothing: each had one church vote, and one weighted vote because each gives under 2% of its budget.';
+    lesson = 'The three largest churches backed this. Each had one church vote, like every church. Their large gifts earned them dollar votes, but each gives under 2% of its budget, so each had 1 percentage vote: 2 or 3 weighted votes in all. Large gifts add a little weight, not control.';
   } else {
     lesson = r.passed
       ? 'Both counts give the same answer: it passes. When churches broadly agree, Double Majority Voting changes nothing.'

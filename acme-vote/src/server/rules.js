@@ -41,28 +41,54 @@ export const BALLOT_TYPES = {
 // ---------------------------------------------------------------------------
 
 /**
- * @param {{budget:number, contributions:number, budgetCertified:boolean, fullYearMember:boolean}} church
- * @returns {{votes:number, percent:number|null, reason:string}}
+ * The median contribution: the median of the contributions of every church that
+ * was a Member Church for the whole measuring year, including churches that gave
+ * nothing (Bylaws IV §3(b)(4)).
  */
-export function churchWeight(church) {
+export function medianContribution(churches) {
+  const xs = churches.filter((c) => c.fullYearMember).map((c) => c.contributions || 0).sort((a, b) => a - b);
+  if (!xs.length) return 0;
+  const m = Math.floor(xs.length / 2);
+  return xs.length % 2 ? xs[m] : (xs[m - 1] + xs[m]) / 2;
+}
+
+/**
+ * A church's weighted votes: its percentage votes (1 to 4, from its contributions
+ * as a share of its adopted budget) plus its dollar votes (0 to 2, from its
+ * contributions compared with the median contribution). From 1 to 6 in all.
+ * A church that was not a member for the whole measuring year, or whose budget
+ * was not certified, casts 1 weighted vote.
+ *
+ * @param {{budget:number, contributions:number, budgetCertified:boolean, fullYearMember:boolean}} church
+ * @param {number} median  the median contribution
+ * @returns {{votes:number, percentVotes:number, dollarVotes:number, percent:number|null, reason:string, dollarReason:string}}
+ */
+export function churchWeight(church, median) {
   const { budget, contributions, budgetCertified, fullYearMember } = church;
   const percent = budget > 0 ? (contributions / budget) * 100 : null;
+  const one = (reason) => ({ votes: 1, percentVotes: 1, dollarVotes: 0, percent, reason, dollarReason: 'No dollar votes' });
 
-  if (!fullYearMember) {
-    return { votes: 1, percent, reason: 'Not a member for the whole measuring year' };
-  }
-  if (!budgetCertified) {
-    return { votes: 1, percent, reason: 'Budget not certified by the elders' };
-  }
-  if (!(budget > 0)) {
-    return { votes: 1, percent, reason: 'No adopted budget on file' };
-  }
+  if (!fullYearMember) return one('Not a member for the whole measuring year, so 1 weighted vote');
+  if (!budgetCertified) return one('Budget not certified by the elders, so 1 weighted vote');
+  if (!(budget > 0)) return one('No adopted budget on file, so 1 weighted vote');
+
   // Compare contributions * 100 against budget * N to avoid rounding errors.
   const c = contributions * 100;
-  if (c < 2 * budget) return { votes: 1, percent, reason: 'Contributions under 2% of budget' };
-  if (c < 3 * budget) return { votes: 2, percent, reason: 'Contributions 2% to under 3% of budget' };
-  if (c < 4 * budget) return { votes: 3, percent, reason: 'Contributions 3% to under 4% of budget' };
-  return { votes: 4, percent, reason: 'Contributions 4% or more of budget' };
+  let percentVotes;
+  let reason;
+  if (c < 2 * budget) { percentVotes = 1; reason = 'Contributions under 2% of budget'; }
+  else if (c < 3 * budget) { percentVotes = 2; reason = 'Contributions 2% to under 3% of budget'; }
+  else if (c < 4 * budget) { percentVotes = 3; reason = 'Contributions 3% to under 4% of budget'; }
+  else { percentVotes = 4; reason = 'Contributions 4% or more of budget'; }
+
+  const m = median || 0;
+  let dollarVotes;
+  let dollarReason;
+  if (contributions < m) { dollarVotes = 0; dollarReason = 'Contributions under the median contribution'; }
+  else if (contributions < 3 * m) { dollarVotes = 1; dollarReason = 'Contributions at least the median, under three times the median'; }
+  else { dollarVotes = 2; dollarReason = 'Contributions three times the median or more'; }
+
+  return { votes: percentVotes + dollarVotes, percentVotes, dollarVotes, percent, reason, dollarReason };
 }
 
 // ---------------------------------------------------------------------------

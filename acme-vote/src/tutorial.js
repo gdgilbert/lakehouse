@@ -10,6 +10,36 @@ import { fmt } from './server/rules.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const pct = (n, d) => (d > 0 ? fmt((n / d) * 100) : '0.0');
+const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
+
+/** Pages that explain where a church's weighted votes come from: percentage votes plus dollar votes. */
+function weightPages(church) {
+  const p = church.contributionPct == null ? null : fmt(church.contributionPct);
+  const fixed = church.weightReason.includes('weighted vote'); // not a full-year member, or budget not certified
+  const m = church.median;
+  return [
+    {
+      title: 'Where weighted votes come from',
+      body: `A church\u2019s weighted votes are its percentage votes plus its dollar votes, from 1 to 6 in all. ${church.name} has ` +
+        (fixed ? `1: ${church.weightReason.charAt(0).toLowerCase()}${church.weightReason.slice(1)}.`
+          : `${plural(church.percentVotes, 'percentage vote', 'percentage votes')} and ${plural(church.dollarVotes, 'dollar vote', 'dollar votes')}, so ${church.weight} weighted ${church.weight === 1 ? 'vote' : 'votes'}.`),
+    },
+    {
+      title: 'Percentage votes: 1 to 4',
+      body: `Percentage votes come from what a church gave to ACME in ${MEASURING_YEAR} as a share of its own adopted budget: under 2% is 1 vote, 2% to under 3% is 2, 3% to under 4% is 3, and 4% or more is 4.` +
+        (p && !fixed ? ` ${church.name} gave ${p}% of its budget, so it has ${church.percentVotes}.` : ''),
+    },
+    {
+      title: 'Dollar votes: 0 to 2',
+      body: `Dollar votes come from the size of the gift, compared with the median gift of all Member Churches, which was ${money(m)}. Under the median is 0 votes; from the median up to three times the median (${money(3 * m)}) is 1; three times the median or more is 2.` +
+        (fixed ? '' : ` ${church.name} gave ${money(church.contributions)}, ${church.dollarVotes === 0 ? `under the median, so it has none.` : `so it has ${church.dollarVotes}.`}`),
+    },
+    {
+      title: 'Commitment counts most',
+      body: 'Percentage votes depend on the share of a church\u2019s own budget, not its size: a small church that gives 4% has the same 4 percentage votes as a large church that gives 4%. Dollar votes add a little for the size of the gift, at most 2. A church whose elders have not certified its budget, or that was not a member for the whole year, has 1 weighted vote in all.',
+    },
+  ];
+}
 
 /** Which kind of ballot this is, for choosing the right explanation. */
 export function ballotKind(b) {
@@ -96,22 +126,12 @@ export function beforeVoteTips(b, church, mode = 'path') {
   }
 
   if (kind === 'budget') {
-    const p = church.contributionPct == null ? null : fmt(church.contributionPct);
     tips.push({ id: 'before:budget', pages: [
       {
         title: 'A Double Majority',
         body: `Approving the budget needs a double majority: it must pass both counts. In the church count, ${church.name} casts 1 vote. In the weighted count, it casts ${w}. Both go to the choice you make.`,
       },
-      {
-        title: 'Where weighted votes come from',
-        body: `Each church casts 1 to 4 weighted votes, based on what it gave to ACME in ${MEASURING_YEAR} as a share of its own adopted budget: under 2% is 1 vote, 2% to under 3% is 2, 3% to under 4% is 3, and 4% or more is 4.` +
-          (p ? ` ${church.name} gave ${p}% of its budget, so it has ${w}.` : '') +
-          ' A church whose elders have not certified its budget, or that was not a member for the whole year, has 1.',
-      },
-      {
-        title: 'Share, not size',
-        body: 'Weight depends on the share of a church’s own budget, not on its size. A small church that gives 4% has the same 4 votes as a large church that gives 4%.',
-      },
+      ...weightPages(church),
       guided
         ? { title: 'Your turn', body: 'Vote however you like, then compare the two counts on the result.' }
         : {
@@ -377,7 +397,7 @@ export function resultTips(b, { hasNext, mode = 'path' }) {
       },
       {
         title: 'See the details',
-        body: 'Tap the Weighted count card to see how churches with 1, 2, 3 and 4 weighted votes voted, or the Church count card for one vote per church. Come back here when you are done.',
+        body: 'Tap the Weighted count card to see how churches with each number of weighted votes voted, or the Church count card for one vote per church. Come back here when you are done.',
         target: '.result-group .count-block ~ .count-block',
       },
       ...next,
@@ -492,15 +512,13 @@ export function resultTips(b, { hasNext, mode = 'path' }) {
 
 function storyBefore(b, church) {
   const kind = ballotKind(b);
-  const p = church.contributionPct == null ? null : fmt(church.contributionPct);
   if (kind === 'agree') {
     return [{ id: 'before:agree', pages: [
       {
         title: 'Counted two ways',
-        body: `This budget question uses Double Majority Voting. In the church count, ${church.name} casts 1 vote, like every church. In the weighted count it casts ${church.weight}` +
-          (p ? `, because it gave ${p}% of its budget to ACME last year.` : '.') +
-          ' To pass, the budget needs a majority in both counts.',
+        body: `This budget question uses Double Majority Voting. In the church count, ${church.name} casts 1 vote, like every church. In the weighted count it casts ${church.weight}. To pass, the budget needs a majority in both counts.`,
       },
+      ...weightPages(church).slice(0, 3),
       { title: 'Your turn', body: 'Grace Fellowship supports this budget. Vote Yes, then see the result.' },
     ] }];
   }
@@ -508,7 +526,7 @@ function storyBefore(b, church) {
     return [{ id: 'before:size', pages: [
       {
         title: 'Big churches, small churches',
-        body: 'The three largest churches want this office. They have the biggest budgets in the Fellowship. But each gives under 2% of its own budget, so each has 1 weighted vote. Small churches like yours give a larger share, and have 4 each.',
+        body: 'The three largest churches want this office. They have the biggest budgets in the Fellowship and give the most dollars, so they have dollar votes: 2 for Emmanuel, 1 each for Covenant and Faith. But each gives under 2% of its own budget, so each has only 1 percentage vote: 3 weighted votes for Emmanuel and 2 each for the others. Small churches like yours give a larger share of their budgets and have 4 or 5 each.',
       },
       { title: 'Your turn', body: 'Grace Fellowship would rather keep this money for church planting. Vote No, then see the result.' },
     ] }];
@@ -516,7 +534,7 @@ function storyBefore(b, church) {
   if (kind === 'spend') {
     return [{ id: 'before:spend', pages: [
       {
-        title: 'Many churches, small gifts',
+        title: 'Many churches, lower commitment levels',
         body: 'Most churches support this campaign: the large churches and the small churches that give under 2%. The churches that give the largest share of their budgets, including yours, mostly oppose it.',
       },
       { title: 'Your turn', body: 'Grace Fellowship would rather the grant money go to church plants. Vote No, then see the result.' },
@@ -554,8 +572,8 @@ function storyAfter(b, next) {
     return [{ id: 'after:size', pages: [
       { title: 'What happened', body: `It failed. Only ${n.cPct}% of churches and ${n.wPct}% of weighted votes voted Yes.` },
       {
-        title: 'Size does not buy votes',
-        body: 'The three largest churches backed this, and it still failed. A large church has 1 church vote like every church, and weighted votes that reflect the share of its budget it gives, not its size.',
+        title: 'Large gifts add a little weight',
+        body: 'The three largest churches backed this, and it still failed. A large church has 1 church vote like every church. In the weighted count, a large gift adds at most 2 dollar votes; most of a church\u2019s weight comes from the share of its budget it gives.',
       },
       ways,
       ...next,
@@ -591,7 +609,7 @@ export function chartsTips() {
     id: 'charts',
     pages: [{
       title: 'Charts and details',
-      body: 'The Overview tab compares the two counts with the share needed to pass. The Church and Weighted tabs show each count on its own, including by Region; Weighted also shows how churches with 1, 2, 3 and 4 weighted votes voted, which is where you can see why the counts differ. (On the ballot to adopt the agenda, there are no weighted stats because this was a one church one vote ballot.) The Churches tab lists every church\u2019s vote. Tap any bar to see its numbers.',
+      body: 'The Overview tab compares the two counts with the share needed to pass. The Church and Weighted tabs show each count on its own, including by Region; Weighted also shows how churches with each number of weighted votes (1 to 6) voted, which is where you can see why the counts differ. (On the ballot to adopt the agenda, there are no weighted stats because this was a one church one vote ballot.) The Churches tab lists every church\u2019s vote. Tap any bar to see its numbers.',
     }],
   }];
 }

@@ -5,6 +5,8 @@ import {
 } from '../components.jsx';
 import * as api from '../server/api.js';
 import { fmt } from '../server/rules.js';
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 import { afterVoteTips, beforeVoteTips, homeTips, resultTips, signInTips } from '../tutorial.js';
 
 // ---------------------------------------------------------------------------
@@ -70,7 +72,7 @@ export function SignIn() {
           <p className="muted small">Tap a church to fill in its code.</p>
           <div className="list">
             {(churches || []).map((c) => (
-              <Row key={c.id} title={c.name} sub={`${c.credential} · ${c.region} · ${c.weight} vote${c.weight > 1 ? 's' : ''}`}
+              <Row key={c.id} title={c.name} sub={`${c.credential} · ${c.region} · ${c.weight} weighted vote${c.weight > 1 ? 's' : ''}`}
                 onClick={() => { setCode(c.credential); setShowCodes(false); }} chevron={false} />
             ))}
           </div>
@@ -233,9 +235,17 @@ function ChurchTab({ church }) {
         <div className="small muted" style={{ fontWeight: 600 }}>Weighted votes this church casts</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '8px 0' }}>
           <span className="big-number">{church.weight}</span>
-          <WeightPips n={church.weight} />
+          <WeightPips percent={church.percentVotes} dollar={church.dollarVotes} />
         </div>
-        <div className="small">{church.weightReason}.</div>
+        <div className="weight-legend">
+          <span><i />{plural(church.percentVotes, 'percentage vote', 'percentage votes')}</span>
+          <span><i className="dollar" />{plural(church.dollarVotes, 'dollar vote', 'dollar votes')}</span>
+        </div>
+        <div className="small" style={{ marginTop: 8 }}>
+          {church.weightReason.includes('weighted vote') // not a full-year member, or budget not certified
+            ? `${church.weightReason}.`
+            : `Percentage votes: ${church.weightReason.charAt(0).toLowerCase()}${church.weightReason.slice(1)}. Dollar votes: ${church.dollarReason.charAt(0).toLowerCase()}${church.dollarReason.slice(1)}.`}
+        </div>
         <div className="small muted" style={{ marginTop: 6 }}>
           In the church count, every church casts 1 vote. All of a church&rsquo;s votes go to the same choice.
         </div>
@@ -247,6 +257,7 @@ function ChurchTab({ church }) {
           <dt>Adopted budget</dt><dd>{money(church.budget)}</dd>
           <dt>Contributions to ACME</dt><dd>{money(church.contributions)}</dd>
           <dt>Percent of budget</dt><dd>{church.contributionPct == null ? '—' : `${fmt(church.contributionPct)}%`}</dd>
+          <dt>Median contribution</dt><dd>{money(church.median)}</dd>
           <dt>Budget certified by elders</dt><dd>{church.budgetCertified ? 'Yes' : 'No'}</dd>
           <dt>Member all year</dt><dd>{church.fullYearMember ? 'Yes' : 'No'}</dd>
         </dl>

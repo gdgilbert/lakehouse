@@ -210,7 +210,7 @@ function CountTab({ d, choices, which }) {
         </h3>
         <p className="tiny muted" style={{ margin: '0 0 8px' }}>
           {weighted
-            ? 'Each church cast 1 to 4 votes, based on its giving to ACME as a share of its own budget.'
+            ? 'Each church cast 1 to 6 votes: 1 to 4 percentage votes, from its giving to ACME as a share of its own budget, plus 0 to 2 dollar votes, from its giving compared with the median gift.'
             : 'Each church that voted had 1 vote.'}
         </p>
         {r.kind === 'motion' ? (
@@ -253,7 +253,7 @@ function CountTab({ d, choices, which }) {
 
 function ByWeight({ d, choices }) {
   const [pick, setPick] = useState(null);
-  const groups = [1, 2, 3, 4].map((w) => ({ w, rows: d.rows.filter((x) => x.weight === w) })).filter((g) => g.rows.length);
+  const groups = [1, 2, 3, 4, 5, 6].map((w) => ({ w, rows: d.rows.filter((x) => x.weight === w) })).filter((g) => g.rows.length);
   const maxN = Math.max(...groups.map((g) => g.rows.length));
   const all = [...choices, { id: null, label: 'Did not vote', color: NOT_VOTED, muted: true }];
   return (

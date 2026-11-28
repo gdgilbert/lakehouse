@@ -9,12 +9,13 @@
 import {
   BALLOT_TYPES,
   churchWeight,
+  medianContribution,
   evaluateElectionRound,
   evaluateMotion,
 } from './rules.js';
 import { GROUPS, MEASURING_YEAR, seedBallots, seedChurches } from './seed.js';
 
-const DB_KEY = 'acme-vote-db-v5'; // v5: Grace's figures changed for the slideshow
+const DB_KEY = 'acme-vote-db-v6'; // v6: dollar votes, and new figures for five churches
 const SESSION_KEY = 'acme-vote-session-v2';
 const CHANGE_EVENT = 'acme-vote-db-change';
 
@@ -29,6 +30,9 @@ function freshDb() {
     version: 1,
     measuringYear: MEASURING_YEAR,
     churches: seedChurches(),
+    // The Treasurer certifies the median contribution before the meeting. Editing a
+    // church later (Manager screens) does not change it (Bylaws IV §3(g)).
+    median: medianContribution(seedChurches()),
     ballots: seedBallots().map((b) => ({ ...b, createdAt: Date.now(), openedAt: b.status === 'open' ? Date.now() : null })),
     elections: [],
     commissions: [],
@@ -142,10 +146,11 @@ function writeSession(s) {
 
 export async function signInDelegate(credential) {
   const code = String(credential).replace(/\s/g, '');
-  const church = load().churches.find((c) => c.credential.replace('-', '') === code.replace('-', ''));
+  const db = load();
+  const church = db.churches.find((c) => c.credential.replace('-', '') === code.replace('-', ''));
   if (!church) return fail('That code was not recognized. Check the code on your delegate card.');
   writeSession({ role: 'delegate', churchId: church.id });
-  return respond(publicChurch(church), 250);
+  return respond(publicChurch(db, church), 250);
 }
 
 export async function signInManager() {
@@ -166,9 +171,21 @@ export async function getSession() {
 // Church registry
 // ---------------------------------------------------------------------------
 
-function publicChurch(c) {
-  const w = churchWeight(c);
-  return { ...c, weight: w.votes, weightReason: w.reason, contributionPct: w.percent };
+/** A church's weighted votes, using the certified median contribution. */
+const weigh = (db, c) => churchWeight(c, db.median ?? medianContribution(db.churches));
+
+function publicChurch(db, c) {
+  const w = weigh(db, c);
+  return {
+    ...c,
+    weight: w.votes,
+    percentVotes: w.percentVotes,
+    dollarVotes: w.dollarVotes,
+    weightReason: w.reason,
+    dollarReason: w.dollarReason,
+    contributionPct: w.percent,
+    median: db.median ?? medianContribution(db.churches),
+  };
 }
 
 export async function getMeta() {
@@ -209,12 +226,14 @@ export async function setAutoNext(on) {
 }
 
 export async function listChurches() {
-  return respond(load().churches.map(publicChurch));
+  const db = load();
+  return respond(db.churches.map((c) => publicChurch(db, c)));
 }
 
 export async function getChurch(id) {
-  const c = load().churches.find((x) => x.id === id);
-  return c ? respond(publicChurch(c)) : fail('Church not found.');
+  const db = load();
+  const c = db.churches.find((x) => x.id === id);
+  return c ? respond(publicChurch(db, c)) : fail('Church not found.');
 }
 
 export async function updateChurch(id, patch) {
@@ -223,7 +242,7 @@ export async function updateChurch(id, patch) {
     mutate((db) => {
       const c = db.churches.find((x) => x.id === id);
       for (const k of allowed) if (k in patch) c[k] = patch[k];
-      return publicChurch(c);
+      return publicChurch(db, c);
     })
   );
 }
@@ -414,17 +433,20 @@ const DEMO_STEPS = [
 // How the other churches vote on each story ballot in the guided tutorial.
 // (w = the church's weighted votes.) The margins are wide enough that the
 // delegate's own vote, whatever it is, does not change the outcome.
+// Mid-size churches: c05 Hope and c09 Cornerstone give 2% to under 3%;
+// c10 Calvary and c15 Harbor give 3% to under 4%.
+const MID_LOWER = ['c05', 'c09'];
 const STORY_VOTES = {
   procedural: (c) => (['c07', 'c17'].includes(c.id) ? 'no' : 'yes'),
   // passes both counts
   agree: (c) => (c.id === 'c07' ? 'no' : c.id === 'c15' ? 'abstain' : 'yes'),
   // the large churches and their allies lose both counts
-  size: (c, w) => (c.group === 'large-low' ? 'yes' : c.group === 'small-high' ? 'no'
-    : c.group === 'mid' ? (w === 2 ? 'yes' : 'no') : (['c04', 'c07'].includes(c.id) ? 'yes' : 'no')),
-  // most churches vote Yes, but they give little: passes the church count, fails the weighted count
-  spend: (c, w) => (c.group === 'small-high' ? 'no' : c.group === 'mid' ? (w === 2 ? 'yes' : 'no') : 'yes'),
+  size: (c) => (c.group === 'large-low' ? 'yes' : c.group === 'small-high' ? 'no'
+    : c.group === 'mid' ? (MID_LOWER.includes(c.id) ? 'yes' : 'no') : (['c04', 'c07'].includes(c.id) ? 'yes' : 'no')),
+  // most churches vote Yes, but at lower commitment levels: passes the church count, fails the weighted count
+  spend: (c) => (c.group === 'small-high' ? 'no' : c.group === 'mid' ? (MID_LOWER.includes(c.id) ? 'yes' : 'no') : 'yes'),
   // the churches at higher commitment levels vote Yes: passes the weighted count, fails the church count
-  impose: (c, w) => (c.group === 'small-high' ? 'yes' : c.group === 'mid' ? (w === 3 ? 'yes' : 'no') : 'no'),
+  impose: (c) => (c.group === 'small-high' ? 'yes' : c.group === 'mid' ? (MID_LOWER.includes(c.id) ? 'no' : 'yes') : 'no'),
 };
 
 /** Run it yourself: fill in the other churches' votes by group, then close the ballot.
@@ -440,7 +462,7 @@ export async function demoFinishGroups(ballotId, choices) {
         const pick = choices[c.group] || 'abstain';
         seen[c.group] = (seen[c.group] || 0) + 1;
         const choice = pick === 'split' ? (seen[c.group] % 2 ? 'yes' : 'no') : pick;
-        b.votes[c.id] = { choice, weight: churchWeight(c).votes, at: Date.now(), receipt: receiptCode() };
+        b.votes[c.id] = { choice, weight: weigh(db, c).votes, at: Date.now(), receipt: receiptCode() };
       }
       return closeInDb(db, b);
     })
@@ -496,7 +518,7 @@ function recordVote(db, ballotId, churchId, choice) {
   if (b.votes[churchId]) throw new Error('This church has already voted on this ballot.');
   if (choice !== 'abstain' && !choiceList(b).includes(choice)) throw new Error('Invalid choice.');
   // The church's weight is fixed at the moment it votes.
-  const weight = churchWeight(church).votes;
+  const weight = weigh(db, church).votes;
   const v = { choice, weight, at: Date.now(), receipt: receiptCode() };
   b.votes[churchId] = v;
   return v;
@@ -537,7 +559,7 @@ export async function demoFinishRandom(ballotId) {
         if (Math.random() < 0.05) choice = 'abstain';
         else if (b.kind === 'motion') choice = Math.random() < lean ? 'yes' : 'no';
         else choice = choices[Math.floor(Math.random() * choices.length)];
-        b.votes[c.id] = { choice, weight: churchWeight(c).votes, at: Date.now(), receipt: receiptCode() };
+        b.votes[c.id] = { choice, weight: weigh(db, c).votes, at: Date.now(), receipt: receiptCode() };
       }
       return closeInDb(db, b);
     })
@@ -581,7 +603,7 @@ export async function demoFinishBallot(ballotId, target = 'pass', favoredChoice 
       if (target === 'script' && STORY_VOTES[b.story]) {
         for (const c of db.churches) {
           if (!eligible(c, b.region) || b.votes[c.id]) continue;
-          const w = churchWeight(c).votes;
+          const w = weigh(db, c).votes;
           b.votes[c.id] = { choice: STORY_VOTES[b.story](c, w), weight: w, at: Date.now(), receipt: receiptCode() };
         }
         return closeInDb(db, b);
@@ -605,11 +627,11 @@ export async function demoFinishBallot(ballotId, target = 'pass', favoredChoice 
             return (c) => (Math.random() < 0.05 ? 'abstain' : Math.random() < pYes ? 'yes' : 'no');
           }
           if (strict && b.countRule === 'both') {
-            // small churches lean yes, large-weight churches lean no
+            // churches at lower commitment levels lean yes, those at higher levels lean no
             return (c) => {
               if (Math.random() < 0.04) return 'abstain';
-              const w = churchWeight(c).votes;
-              return Math.random() < (w <= 2 ? 0.85 : 0.15) ? 'yes' : 'no';
+              const low = weigh(db, c).percentVotes <= 2; // lower commitment levels
+              return Math.random() < (low ? 0.85 : 0.15) ? 'yes' : 'no';
             };
           }
           const pYes = 0.15 + 0.4 * r;
@@ -624,8 +646,7 @@ export async function demoFinishBallot(ballotId, target = 'pass', favoredChoice 
           const [a, bb] = [favored, pick(choices.filter((x) => x !== favored))];
           return (c) => {
             if (Math.random() < 0.04) return 'abstain';
-            const w = churchWeight(c).votes;
-            const lean = w <= 2 ? a : bb;
+            const lean = weigh(db, c).percentVotes <= 2 ? a : bb;
             return Math.random() < 0.8 ? lean : pick(choices);
           };
         }
@@ -665,7 +686,7 @@ export async function demoFinishBallot(ballotId, target = 'pass', favoredChoice 
         const fn = plan(attempt);
         const trial = { ...b.votes };
         for (const c of remaining) {
-          trial[c.id] = { choice: fn(c), weight: churchWeight(c).votes, at: Date.now(), receipt: receiptCode() };
+          trial[c.id] = { choice: fn(c), weight: weigh(db, c).votes, at: Date.now(), receipt: receiptCode() };
         }
         if (ok(computeResult(db, { ...b, votes: trial }), attempt)) chosen = trial;
       }
@@ -673,7 +694,7 @@ export async function demoFinishBallot(ballotId, target = 'pass', favoredChoice 
         // The votes already cast make the requested result impossible; fill at random.
         chosen = { ...b.votes };
         for (const c of remaining) {
-          chosen[c.id] = { choice: pick(choices), weight: churchWeight(c).votes, at: Date.now(), receipt: receiptCode() };
+          chosen[c.id] = { choice: pick(choices), weight: weigh(db, c).votes, at: Date.now(), receipt: receiptCode() };
         }
       }
       b.votes = chosen;
@@ -696,7 +717,7 @@ export async function getBallotDetails(id) {
         churchId: c.id,
         name: c.name,
         region: c.region,
-        weight: v ? v.weight : churchWeight(c).votes,
+        weight: v ? v.weight : weigh(db, c).votes,
         contributions: c.contributions,
         group: c.group,
         choice: v ? v.choice : null, // null = did not vote

@@ -29,19 +29,19 @@ A built copy is committed in `acme-vote/demo/`, so the demo can be served withou
 
 A **Full screen** button on the opening screen and the slideshow hides the browser's address bar. It appears only where the browser allows it (for example Chrome on Android and desktop browsers; Safari on iPhone does not allow it).
 
-1. **Opening slideshow.** **Start the tutorial** plays a short slideshow using five of the sample churches. Each slide is a series of steps; **Next** adds one sentence at a time; the sentence appears first and its part of the animation follows about two and a half seconds later. The text never shifts the animation, and the replay button, which stays in one place, restarts the slide. The slides cover: their sizes, one church, one vote (a press crushes the larger churches, cracking them, down to the size of the smallest, then each gets one ballot), who gives the most (dollar bars that turn into share-of-budget bars, reversing the order), weighted votes by commitment (the gold share-of-budget bars break into pieces that become each church's weighted votes), counting both, animated examples of why either count alone can be unfair, and a double pass in which three very different churches (the two largest and the smallest, boxed in gold) together make a majority of both counts. **Skip** goes straight to the ballots.
-2. **Ballots.** You sign in as the delegate for Grace Fellowship Church (a small church that gives 4.5% of its budget, so 4 weighted votes) and vote on five ballots. After each vote, **See the result** fills in the other churches' votes so each ballot tells a story:
+1. **Opening slideshow.** **Start the tutorial** plays a short slideshow using five of the sample churches. Each slide is a series of steps; **Next** adds one sentence at a time; the sentence appears first and its part of the animation follows about two and a half seconds later. The text never shifts the animation, and the replay button, which stays in one place, restarts the slide. The slides cover: their sizes, one church, one vote (a press crushes the larger churches, cracking them, down to the size of the smallest, then each gets one ballot), who gives the most (dollar bars that turn into share-of-budget bars, reversing the order), percentage votes by commitment (the gold share-of-budget bars break into pieces that become each church's 1 to 4 percentage votes), dollar votes (the dollar bars against the median gift and three times the median, earning 0 to 2 dollar votes), weighted votes (percentage votes plus dollar votes), counting both, animated examples of why either count alone can be unfair, and a double pass in which three very different churches (the two largest and the smallest, boxed in gold) together make a majority of both counts. **Skip** goes straight to the ballots.
+2. **Ballots.** You sign in as the delegate for Grace Fellowship Church (a small church that gives 4.5% of its budget, so 4 percentage votes; its $9,000 gift is just under the $10,000 median, so no dollar votes: 4 weighted votes) and vote on five ballots. After each vote, **See the result** fills in the other churches' votes so each ballot tells a story:
 
    | Ballot | Story | Grace votes | Church count | Weighted | Double Majority Voting |
    |---|---|---|---|---|---|
    | Adopt the agenda | Procedural: one church, one vote | Yes | passes | | passes |
    | Approve next year's budget | When churches agree, nothing changes | Yes | passes | passes | passes |
-   | Lease a downtown office | Size does not buy votes | No | fails | fails | fails |
+   | Lease a downtown office | Large gifts add a little weight, not control | No | fails | fails | fails |
    | Fund an advertising campaign | Churches at lower commitment levels cannot outvote churches at higher levels | No | passes | fails | fails |
    | Give the conference budget to missions | Churches at higher commitment levels cannot overrule everyone else | Yes | fails | passes | fails |
 
    In this first run-through the delegate is asked to vote as shown, so each ballot tells its story; tapping another answer does not select it; a short note asks for the needed vote and explains that Run it yourself is open afterward. Each two-count result has a **Counted different ways** card showing what one church, one vote and weighted votes alone would each decide next to Double Majority Voting, with a sentence on what the difference shows.
-3. **End.** After the last ballot: **Finish** (a short closing slideshow: what you saw, big does not mean powerful, commitment is a choice, a summary of Double Majority Voting, and last, every church climbing to 4% and 4 weighted votes, at which point the weighted count collapses back to one church, one vote), **Run it yourself** (the same ballots; vote however you like, and the other churches vote at random, so results differ each run), or **Start the tutorial again**.
+3. **End.** After the last ballot: **Finish** (a short closing slideshow: what you saw, big does not mean powerful, commitment is a choice, a summary of Double Majority Voting, and last, every church climbing to 4% and 4 percentage votes, after which only dollar votes still differ, so the weighted count comes closer to one church, one vote), **Run it yourself** (the same ballots; vote however you like, and the other churches vote at random, so results differ each run), or **Start the tutorial again**.
 
 The sample churches are grouped to make these stories clear (see `GROUPS` in `src/server/seed.js`); the votes for each story are set in `STORY_VOTES` in `src/server/api.js`.
 
@@ -71,11 +71,11 @@ The opening screen asks you to choose a role: **Delegate** or **Manager**. This 
 - The **Ballots** tab lists open ballots. Each ballot explains how the church's vote counts: on a church-count-only ballot, every church has a single vote whatever its weight; on a ballot that must pass both counts, the church casts 1 vote in the church count and its full weight in the weighted count. The delegate chooses one option (or abstains), reviews it, and submits it by pressing and holding the submit button for two seconds (the button fills while held; letting go early cancels). A vote cannot be changed after it is submitted. The app shows a receipt number.
 - After voting, **See the result** fills in the other churches' votes (set for each story in the guided tutorial, random in Run it yourself) and close the ballot, so a delegate sees a result without a manager. The Manager screens, when turned on, can record votes for any church.
 - **Ballot sequence.** When a ballot closes, the next story ballot opens, and a **Ballot open** bar appears at the top of every delegate screen until the church votes on it.
-- Every result has a **Charts and details** link with four views: **Overview** (both counts against the threshold, and why they differ), **Church** (the church count, including by Region), **Weighted** (the weighted count, how churches with 1, 2, 3 and 4 weighted votes voted, and by Region), and **Churches** (every church's vote and weight). Tapping the **Church count** or **Weighted count** card on a result opens that view directly. Church-count-only ballots have no Weighted view.
+- Every result has a **Charts and details** link with four views: **Overview** (both counts against the threshold, and why they differ), **Church** (the church count, including by Region), **Weighted** (the weighted count, how churches with each number of weighted votes voted, and by Region), and **Churches** (every church's vote and weight). Tapping the **Church count** or **Weighted count** card on a result opens that view directly. Church-count-only ballots have no Weighted view.
 - Whenever a ballot is open that the church has not voted on, a **Ballot open** bar sits under the header on every delegate screen (except that ballot's own screen); tapping it goes to the ballot. A finished ballot's result is shown in one box.
 - The bottom buttons (**Ballots**, **Results**, **My church**) stay on every delegate screen; **Ballots** is home, listing open ballots and then completed ones. Back goes up one level (stats to result, result to home) rather than retracing every screen visited.
 - The **Results** tab lists closed ballots and their results.
-- The **My church** tab shows the church's weighted votes and the figures they are based on.
+- The **My church** tab shows the church's weighted votes, split into percentage votes and dollar votes, and the figures they are based on, including the median contribution.
 
 To show the manager and a delegate side by side, open the app in two browser tabs. Sign in as the manager in one and as a delegate in the other. Both tabs update when either one changes something.
 
@@ -88,16 +88,28 @@ To start over, use **Reset demo data** on the opening screen or in Settings.
 Every vote is counted two ways.
 
 1. **Church count.** Each Member Church that votes casts 1 vote.
-2. **Weighted count.** Each Member Church casts 1 to 4 votes. The number depends on the church's contributions to ACME during the measuring year, as a percentage of the church's adopted annual budget:
+2. **Weighted count.** Each Member Church casts its weighted votes: its percentage votes plus its dollar votes, from 1 to 6 in all (Bylaws IV §3(e)).
 
-   | Contributions as a share of budget | Votes |
+   **Percentage votes** depend on the church's contributions to ACME during the measuring year, as a percentage of the church's adopted annual budget:
+
+   | Contributions as a share of budget | Percentage votes |
    |---|---|
    | Less than 2% | 1 |
    | At least 2% but less than 3% | 2 |
    | At least 3% but less than 4% | 3 |
    | 4% or more | 4 |
 
-   A church gets 1 vote, whatever it contributed, if its elders have not certified its budget, or if it was not a member for the whole measuring year.
+   **Dollar votes** depend on the church's contributions compared with the median contribution: the median of the contributions of all churches that were Member Churches for the whole measuring year, including churches that gave nothing.
+
+   | Contributions | Dollar votes |
+   |---|---|
+   | Less than the median | 0 |
+   | At least the median but less than three times the median | 1 |
+   | Three times the median or more | 2 |
+
+   A church casts 1 weighted vote, whatever it contributed, if its elders have not certified its budget, or if it was not a member for the whole measuring year.
+
+   In the sample data the median contribution is exactly $10,000, so three times the median is $30,000.
 
 A church casts all of its votes the same way. Each church has one voting delegate, who casts all of the church's votes.
 
@@ -120,7 +132,7 @@ Abstentions are not votes cast. A church that abstains is left out of both count
 
 ### Elections
 
-The draft Bylaws (VIII §6, IV §2) elect a candidate by a majority of the votes cast and, if no one has a majority, hold a runoff between the two candidates who received the most votes. Under Double Majority Voting the app applies that process to both counts, and adds third and fourth ballots for a runoff that splits, which the draft does not address:
+The draft Bylaws (IV §6(b) and (c)) elect a candidate at a National Business Meeting by a majority in both counts. If no one is elected, the runoff is between the two candidates with the highest combined percentage, and a third and fourth ballot settle a runoff that splits. The app follows that process:
 
 - A candidate is elected by a majority of the votes cast in both counts.
 - **Ballot 1:** if no candidate carries both counts, ballot 2 is a runoff between the two candidates with the highest combined scores ("the most votes" under two counts).
@@ -137,14 +149,16 @@ The draft Bylaws (VIII §6, IV §2) elect a candidate by a majority of the votes
 
 ### Regional ballots
 
-Regional elections belong to Regional Business Meetings (Bylaws VIII §2, §5), so the tutorial has none. The manager screens can still limit a ballot or election to the churches of one Region. Only churches in that Region can vote on it, and both counts include only those churches. The demo uses five Regions: Midwest, Northeast, Southeast, Southwest, and West.
+Regional elections belong to Regional Business Meetings (Bylaws IV §2, §5), so the tutorial has none. The manager screens can still limit a ballot or election to the churches of one Region. Only churches in that Region can vote on it, and both counts include only those churches. The demo uses five Regions: Midwest, Northeast, Southeast, Southwest, and West.
 
 ## Decisions made where the rules were silent
 
 These choices are made in the demo and should be checked by the committee:
 
-- **Double Majority Voting is not yet in the draft Bylaws.** The draft of November 17, 2026 still gives each Member Church one vote at the National Business Meeting (VIII §3). The app follows the draft's procedures (offices, order of business, thresholds, runoff) and applies the double count to them.
-- **Split runoff.** The draft's runoff assumes one count. A runoff that splits between the counts goes to a third ballot, as described under Elections.
+- **Source.** The rules follow the Experimental Draft of the Bylaws, Article IV, Sections 3 and 6, which includes Double Majority Voting with percentage votes and dollar votes.
+- **The median contribution is fixed when the demo data is created.** The Treasurer certifies it before the meeting, and a correction to one church does not change it (IV §3(g)), so editing a church on the Manager screens changes only that church's votes.
+- **New churches.** The bylaws give 1 weighted vote to a church that has not reached the first anniversary of its admission. The demo approximates this with "not a member for the whole measuring year".
+- **Split runoff.** The draft says what happens if the third ballot between the same two candidates splits. The app also takes a third ballot when the runoff (ballot 2) splits, as described under Elections.
 - **Tie for second place on ballot 1.** If two or more candidates tie for second place by combined score, all of them go on to ballot 2.
 - **No votes cast.** If an election ballot closes with no votes cast, the same ballot is taken again. A motion with no votes cast fails.
 - **When a church's weight is fixed.** A church's weight is recorded when it votes. If the registry changes afterward, votes already cast keep their original weight.

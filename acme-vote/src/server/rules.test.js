@@ -1,22 +1,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { churchWeight, evaluateMotion, evaluateElectionRound } from './rules.js';
+import { churchWeight, medianContribution, evaluateMotion, evaluateElectionRound } from './rules.js';
 
 const ch = (budget, contributions, o = {}) => ({ budget, contributions, budgetCertified: true, fullYearMember: true, ...o });
 
-test('weight bands, including exact boundaries', () => {
-  assert.equal(churchWeight(ch(100000, 1999)).votes, 1);
-  assert.equal(churchWeight(ch(100000, 2000)).votes, 2);
-  assert.equal(churchWeight(ch(100000, 2999)).votes, 2);
-  assert.equal(churchWeight(ch(100000, 3000)).votes, 3);
-  assert.equal(churchWeight(ch(100000, 3999)).votes, 3);
-  assert.equal(churchWeight(ch(100000, 4000)).votes, 4);
-  assert.equal(churchWeight(ch(100000, 9000)).votes, 4);
+test('percentage votes, including exact boundaries', () => {
+  const pv = (b, c) => churchWeight(ch(b, c), 1e12).percentVotes; // a median no one reaches: no dollar votes
+  assert.equal(pv(100000, 1999), 1);
+  assert.equal(pv(100000, 2000), 2);
+  assert.equal(pv(100000, 2999), 2);
+  assert.equal(pv(100000, 3000), 3);
+  assert.equal(pv(100000, 3999), 3);
+  assert.equal(pv(100000, 4000), 4);
+  assert.equal(pv(100000, 9000), 4);
+  assert.equal(churchWeight(ch(100000, 9000), 1e12).votes, 4);
 });
 
-test('uncertified or partial-year church gets 1 vote', () => {
-  assert.equal(churchWeight(ch(100000, 9000, { budgetCertified: false })).votes, 1);
-  assert.equal(churchWeight(ch(100000, 9000, { fullYearMember: false })).votes, 1);
+test('dollar votes, including exact boundaries', () => {
+  const dv = (c) => churchWeight(ch(10000000, c), 10000).dollarVotes;
+  assert.equal(dv(9999), 0);
+  assert.equal(dv(10000), 1);
+  assert.equal(dv(29999), 1);
+  assert.equal(dv(30000), 2);
+  assert.equal(dv(500000), 2);
+});
+
+test('weighted votes are percentage votes plus dollar votes, 1 to 6', () => {
+  assert.equal(churchWeight(ch(1000000, 5000), 10000).votes, 1); // 0.5%, under the median
+  assert.equal(churchWeight(ch(200000, 9000), 10000).votes, 4); // 4.5%, just under the median
+  assert.equal(churchWeight(ch(2400000, 36000), 10000).votes, 3); // 1.5%, over three times the median
+  assert.equal(churchWeight(ch(500000, 40000), 10000).votes, 6); // 8%, over three times the median
+});
+
+test('median contribution counts full-year members only, including those that gave nothing', () => {
+  const m = (cs) => medianContribution(cs.map(([c, full = true]) => ({ contributions: c, fullYearMember: full })));
+  assert.equal(m([[0], [5000], [9000]]), 5000);
+  assert.equal(m([[0], [5000], [9000], [20000]]), 7000);
+  assert.equal(m([[0], [5000], [9000], [1000000, false]]), 5000);
+});
+
+test('uncertified or partial-year church gets 1 weighted vote', () => {
+  assert.equal(churchWeight(ch(100000, 90000, { budgetCertified: false }), 10000).votes, 1);
+  assert.equal(churchWeight(ch(100000, 90000, { fullYearMember: false }), 10000).votes, 1);
 });
 
 const v = (choice, weight) => ({ choice, weight });

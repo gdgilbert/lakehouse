@@ -19,6 +19,8 @@
   --red-soft: #f8e5e2;
   --amber: #8a6418;
   --amber-soft: #fbf0d6;
+  --dollar: #3f7f9e; /* dollar votes */
+  --dollar-light: #8cc3dd; /* dollar votes on the dark slides */
 
   --font-head: 'Newsreader', Georgia, 'Times New Roman', serif;
   --font-body: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -259,6 +261,12 @@ table.standings .win { font-weight: 700; color: var(--green); }
 .weight-pips { display: flex; gap: 6px; }
 .weight-pips i { width: 26px; height: 8px; border-radius: 4px; background: #e2ded5; }
 .weight-pips i.on { background: var(--gold); }
+.weight-pips i.on.dollar { background: var(--dollar); }
+.weight-pips i.dollar-off { background: #e2ded5; }
+.weight-pips-gap { width: 6px; }
+.weight-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.weight-legend i { display: inline-block; width: 14px; height: 6px; border-radius: 3px; margin-right: 5px; vertical-align: middle; background: var(--gold); }
+.weight-legend i.dollar { background: var(--dollar); }
 
 .progress { height: 8px; background: #ece9e3; border-radius: 4px; overflow: hidden; }
 .progress > i { display: block; height: 100%; background: var(--green); }
@@ -833,3 +841,46 @@ table.standings .win { font-weight: 700; color: var(--green); }
 /* On the opening page, Full screen has its own row at the top right, in gold */
 .start .hero { padding-top: calc(env(safe-area-inset-top) + 68px); }
 .hero-fs .fs-btn { color: var(--gold); border-color: var(--gold); border-width: 1.5px; font-size: 14px; font-weight: 600; padding: 7px 14px; }
+
+/* Dollar votes */
+.slide-chips i.dollar { background: var(--dollar-light); }
+.slide-morph.dollars .slide-morph-row.givers, .slide-morph.total .slide-morph-row.givers { grid-template-columns: 40px 88px 1fr 54px 34px; }
+.slide-morph.total .slide-morph-row.givers { grid-template-columns: 40px 88px 1fr 30px; }
+.dv-bar { background: #6f8db8; }
+.dv-head { animation: none; height: 26px; }
+.dv-head-track { position: relative; height: 26px; }
+.dv-label { position: absolute; bottom: 0; transform: translateX(-50%); font-size: 10px; line-height: 1.15; text-align: center; white-space: nowrap; color: var(--dollar-light); opacity: 0; transition: opacity 1s; }
+.dv-label.on { opacity: 1; }
+.dv-line { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--dollar-light); opacity: 0; transition: opacity 1s; }
+.dv-line.on { opacity: 0.85; }
+.dv-dots { display: flex; gap: 4px; justify-content: flex-start; }
+.dv-dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--dollar-light); opacity: 0; transform: scale(0.3); transition: opacity 0.7s, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1.4); }
+.dv-dots i.on { opacity: 1; transform: scale(1); }
+.tv-dots { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tv-pv, .tv-dv { flex-wrap: nowrap; gap: 4px; }
+.tv-dots .slide-chips i { width: 14px; height: 14px; }
+.tv-plus { color: rgba(255,255,255,0.6); animation: fadeIn 0.8s both; }
+.tv-sum { font-family: var(--font-head); font-size: 20px; color: #fff; animation: fadeIn 0.8s both; }
+.tv-key { display: flex; gap: 16px; justify-content: center; font-size: 12px; color: rgba(255,255,255,0.75); margin-top: 4px; animation: fadeIn 0.9s both; }
+.tv-key i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--gold); }
+.tv-key i.dollar { background: var(--dollar-light); }
+@keyframes fadeIn { from { opacity: 0; } }
+.slide-every-row { grid-template-columns: 74px 52px 1fr 26px; }
+.every-gap { width: 6px; }
+.slide-chips.steady i.dollar { background: var(--dollar-light); }
+.every-total { font-family: var(--font-head); font-size: 20px; text-align: right; opacity: 0; transition: opacity 1s; }
+.every-total.on { opacity: 1; }
+.slide-everyone.dpulse .slide-chips i.dollar { animation: flash 0.6s ease-in-out 4 alternate both; }
+@media (prefers-reduced-motion: reduce) { .slide-everyone.dpulse .slide-chips i.dollar, .tv-plus, .tv-sum, .tv-key { animation: none; } }
+
+/* Short screens (a phone with the browser's address bar showing): tighter slides */
+@media (max-height: 720px) {
+  .slides-title { font-size: 24px; }
+  .slides-body { gap: 10px; padding-top: 8px; }
+  .slide-morph { gap: 6px; }
+  .slide-morph-caption { font-size: 11px; }
+  .slide-bands span { padding: 3px 2px; font-size: 10px; }
+  .slide-bands span b { font-size: 16px; }
+  .w-bands { margin-top: 2px; }
+  .dv-head, .dv-head-track { height: 24px; }
+}

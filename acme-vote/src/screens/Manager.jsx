@@ -146,7 +146,7 @@ function ChurchesTab() {
             <div className="section-title">{r}</div>
             <div className="list">
               {list.map((c) => (
-                <Row key={c.id} title={c.name} sub={`${c.delegate} · ${c.weightReason}`}
+                <Row key={c.id} title={c.name} sub={`${c.delegate} · ${c.percentVotes} percentage + ${c.dollarVotes} dollar ${c.weight === 1 ? 'vote' : 'votes'}`}
                   right={<span className="chip gold">{c.weight}</span>}
                   onClick={() => nav.push('church', { churchId: c.id })} />
               ))}
@@ -200,9 +200,12 @@ function RulesSummary() {
   return (
     <div className="card small">
       <p style={{ marginTop: 0 }}><b>Two counts.</b> In the church count, each voting church casts 1 vote. In the weighted count,
-        each church casts 1 to 4 votes based on its contributions to ACME in the measuring year as a percentage of its
-        adopted budget: under 2% is 1 vote, 2% to under 3% is 2, 3% to under 4% is 3, and 4% or more is 4. A church whose
-        budget is not certified by its elders, or that was not a member for the whole year, gets 1 vote.</p>
+        each church casts its percentage votes plus its dollar votes, from 1 to 6 in all. Percentage votes come from its
+        contributions to ACME in the measuring year as a percentage of its adopted budget: under 2% is 1, 2% to under 3% is 2,
+        3% to under 4% is 3, and 4% or more is 4. Dollar votes compare its contributions with the median contribution of all
+        Member Churches: under the median is 0, the median to under three times the median is 1, and three times the median
+        or more is 2. A church whose budget is not certified by its elders, or that was not a member for the whole year,
+        casts 1 weighted vote.</p>
       <p><b>Which count decides.</b> Elections, budget approval and amendments must pass both counts. Procedural motions
         use the church count only.</p>
       <p><b>Thresholds.</b> Majority of votes cast, except amendments (75%). Two-thirds is available for special cases.
@@ -764,7 +767,7 @@ export function ChurchScreen({ churchId }) {
   if (!church) return <div className="screen"><AppBar title="Church" /></div>;
   const d = draft || church;
   const set = (k, v) => setDraft({ ...d, [k]: v });
-  const w = churchWeight(d);
+  const w = churchWeight(d, church.median); // the certified median does not change when one church is edited
   const changed = draft && JSON.stringify(draft) !== JSON.stringify(church);
 
   const save = async () => {
@@ -794,9 +797,12 @@ export function ChurchScreen({ churchId }) {
           <div className="small muted" style={{ fontWeight: 600 }}>Weighted votes</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, margin: '8px 0' }}>
             <span className="big-number">{w.votes}</span>
-            <WeightPips n={w.votes} />
+            <WeightPips percent={w.percentVotes} dollar={w.dollarVotes} />
           </div>
-          <div className="small">{w.reason}{w.percent != null && ` (${fmt(w.percent)}%)`}.</div>
+          <div className="small">
+            {w.percentVotes} percentage {w.percentVotes === 1 ? 'vote' : 'votes'}: {w.reason}{w.percent != null && ` (${fmt(w.percent)}%)`}.
+            {' '}{w.dollarVotes} dollar {w.dollarVotes === 1 ? 'vote' : 'votes'}: {w.dollarReason} ({money(church.median)}).
+          </div>
         </div>
 
         <label className="field">
