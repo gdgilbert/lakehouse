@@ -352,86 +352,116 @@ function VizBoth({ step }) {
   );
 }
 
-/** An example that plays when it appears: who votes Yes, each count fills, then the verdict. */
-function Example({ yes, label }) {
-  const yesC = FIVE.filter((c) => yes.includes(c.short));
-  const churchYes = yesC.length;
-  const weightYes = yesC.reduce((s, c) => s + c.votes, 0);
-  const cPass = churchYes * 2 > FIVE.length;
-  const wPass = weightYes * 2 > TOTAL_VOTES;
-  const t = { who: 400, church: 1700, churchLabel: 2500, weighted: 3300, weightedLabel: 4100, stamp: 5100 };
+/** A big mark over a vote: an X for "not allowed" or "fails", a question mark, or a check. */
+function BigMark({ kind, delay = 0, at }) {
+  if (!kind) return null;
   return (
-    <div className="slide-example" style={ms(0)}>
-      <div className="slide-example-head">{label}</div>
-      <div className="slide-example-who">
-        {FIVE.map((c, i) => <span key={c.short} className={yes.includes(c.short) ? 'yes' : 'no'} style={ms(t.who + i * 160)}>{c.short}</span>)}
-      </div>
-      <div className="slide-mini">
-        <span>Church count</span>
-        <div className="slide-mini-bar"><i className={cPass ? 'pass' : 'fail'} style={{ width: `${(churchYes / FIVE.length) * 100}%`, ...ms(t.church) }} /><em /></div>
-        <b className={cPass ? 'pass' : 'fail'} style={ms(t.churchLabel)}>{churchYes} of 5 · {cPass ? 'Yes' : 'No'}</b>
-      </div>
-      <div className="slide-mini">
-        <span>Weighted</span>
-        <div className="slide-mini-bar"><i className={wPass ? 'pass' : 'fail'} style={{ width: `${(weightYes / TOTAL_VOTES) * 100}%`, ...ms(t.weighted) }} /><em /></div>
-        <b className={wPass ? 'pass' : 'fail'} style={ms(t.weightedLabel)}>{weightYes} of {TOTAL_VOTES} · {wPass ? 'Yes' : 'No'}</b>
-      </div>
-      <div className="slide-stamp" style={ms(t.stamp)}>Fails</div>
+    <div className={`vb-mark ${kind}`} style={{ ...ms(delay), ...(at ? { left: at } : {}) }} aria-hidden="true">
+      {kind === 'x' && <svg viewBox="0 0 100 100"><path d="M20 20L80 80M80 20L20 80" /></svg>}
+      {kind === 'check' && <svg viewBox="0 0 100 100"><path d="M18 54L40 76L84 26" /></svg>}
+      {kind === 'ask' && <span>?</span>}
     </div>
   );
 }
 
+/**
+ * One count as a band: each church's votes in its column, colored green (Yes)
+ * or red (No) once it votes, in their own colors before that. When every church
+ * has voted, the band shows the Yes tally, whether that is a majority, and a
+ * meter with a mark at half: Yes has a majority when the green passes the mark.
+ */
+function VoteBand({ label, weighted, votes, meters, delay = 0 }) {
+  const all = FIVE.every((c) => votes[c.short]);
+  const size = (c) => (weighted ? c.votes : 1);
+  const total = FIVE.reduce((t, c) => t + size(c), 0);
+  const yes = FIVE.reduce((t, c) => t + (votes[c.short] === 'yes' ? size(c) : 0), 0);
+  const majority = 2 * yes > total;
+  const shown = meters && all;
+  return (
+    <div className="fin-band vb-band">
+      <div className="fin-label vb-head">
+        <span>{label}</span>
+        <span className="vb-tally" key={shown ? FIVE.map((c) => votes[c.short]).join() : 'none'} style={shown ? ms(delay + 1500) : undefined}>
+          {shown ? <>{yes} of {total} Yes <em className={majority ? 'maj' : 'nomaj'}>{majority ? 'Majority' : 'No majority'}</em></> : '\u00a0'}
+        </span>
+      </div>
+      <div className={`fin-cols${weighted ? ' fin-weighted' : ''}`}>
+        {FIVE.map((c, i) => {
+          const v = votes[c.short];
+          const tone = (k) => (v || (!weighted ? 'white' : k < c.pv ? 'gold' : 'dollar'));
+          return (
+            <div className="fin-col" key={c.short}>
+              <span className="fin-dots">
+                {Array.from({ length: size(c) }, (_, k) => (
+                  <i key={k} className={`vb-dot ${tone(k)}`} style={{ transitionDelay: td(delay + 300 + i * 170 + k * 40) }} />
+                ))}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {meters && (
+        <div className="vb-meter">
+          <i className="vb-yes" style={{ width: shown ? `${(yes / total) * 100}%` : 0, transitionDelay: td(delay + 1100) }} />
+          <i className="vb-no" style={{ width: shown ? `${((total - yes) / total) * 100}%` : 0, transitionDelay: td(delay + 1100) }} />
+          <b className="vb-half" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The five churches over a church count band and a weighted count band, with an optional big mark. */
+function VoteBands({ church = {}, weighted = {}, meters = true, mark, markKey, markAt, markDelay = 2600, delay = 0, caption }) {
+  return (
+    <div className="fin vb">
+      <div className="fin-cols">
+        {FIVE.map((c) => (
+          <div className="fin-col" key={c.short}>
+            <div className="fin-icon vb-icon"><Church size={Math.round(churchPx(c.budget) * 0.4)} /></div>
+            <b className="fin-name">{c.short}</b>
+          </div>
+        ))}
+      </div>
+      <VoteBand label="Church count" votes={church} meters={meters} delay={delay} />
+      <VoteBand label="Weighted count" weighted votes={weighted} meters={meters} delay={delay} />
+      {caption && <div className="fin-need vb-caption"><span key={markKey} style={ms(markDelay + 400)}>{caption}</span></div>}
+      <BigMark kind={mark} delay={markDelay} at={markAt} key={`${mark}-${markKey}`} />
+    </div>
+  );
+}
+
+const slate = (yesSet) => Object.fromEntries(FIVE.map((c) => [c.short, yesSet.includes(c.short) ? 'yes' : 'no']));
+
+/** A church's votes all go the same way: Grace votes Yes with all of them, then tries to split them. */
+function VizOneWay({ step }) {
+  if (step < 0) return <VoteBands meters={false} />;
+  return (
+    <VoteBands meters={false} mark={step >= 1 ? 'x' : null} markDelay={1800} markAt="90%"
+      church={{ Grace: 'yes' }} weighted={{ Grace: step >= 1 ? 'no' : 'yes' }} />
+  );
+}
+
+/** Can one set of churches win the church count and a different set win the weighted count? No. */
+function VizOneSet({ step }) {
+  if (step < 0) return <VoteBands />;
+  return (
+    <VoteBands
+      church={slate(['Emmanuel', 'Covenant', 'Hope'])}
+      weighted={step >= 1 ? slate(['Harbor', 'Grace']) : {}}
+      mark={step === 1 ? 'ask' : step >= 2 ? 'x' : null} markAt="30%"
+      markDelay={step === 1 ? 2600 : 300} />
+  );
+}
+
+/** Three ways the same five churches might vote: only one set wins both counts. */
+const SCENARIOS = [null, ['Harbor', 'Grace'], ['Emmanuel', 'Covenant', 'Hope'], ['Emmanuel', 'Covenant', 'Grace']];
 function VizWhyBoth({ step }) {
+  const yes = SCENARIOS[step];
+  if (!yes) return <VoteBands />;
+  const pass = step === 3;
   return (
-    <div className="slide-examples">
-      {step >= 1 && <Example yes={['Emmanuel', 'Covenant', 'Hope']} label="Three churches at lower commitment levels vote Yes" />}
-      {step >= 2 && <Example yes={['Harbor', 'Grace']} label="Two churches at higher commitment levels vote Yes" />}
-    </div>
-  );
-}
-
-/** A double pass: three very different churches together make a majority of both counts.
- *  The churches keep their usual order; gold boxes mark the two large ones and Grace,
- *  joined by a bracket underneath. */
-const PASS_YES = ['Emmanuel', 'Covenant', 'Grace'];
-function VizDoublePass({ step }) {
-  const yes = (c) => PASS_YES.includes(c.short);
-  const churchYes = FIVE.filter(yes).length;
-  const weightYes = FIVE.filter(yes).reduce((t, c) => t + c.votes, 0);
-  const cell = (c, weighted) => (
-    <div className={`dp-church${yes(c) ? ' yes' : ''}`} key={c.short}>
-      <span className="dp-dots">
-        {Array.from({ length: weighted ? c.votes : 1 }, (_, k) => <i key={k} style={ms(200 + k * 120)} />)}
-      </span>
-      <span className="dp-name">{c.short}</span>
-    </div>
-  );
-  const row = (weighted) => (
-    <div className="dp-row split">
-      <div className="dp-group on two">{FIVE.slice(0, 2).map((c) => cell(c, weighted))}</div>
-      {FIVE.slice(2, 4).map((c) => cell(c, weighted))}
-      <div className="dp-group on one">{cell(FIVE[4], weighted)}</div>
-    </div>
-  );
-  return (
-    <div className="slide-example dp">
-      <div className="slide-example-who">
-        {FIVE.map((c, i) => <span key={c.short} className={yes(c) ? 'yes' : 'no'} style={ms(300 + i * 160)}>{c.short}</span>)}
-      </div>
-      {step >= 1 && (
-        <div className="dp-count" style={ms(100)}>
-          <div className="dp-head"><span>Church count</span><b className="pass" style={ms(1200)}>{churchYes} of 5 · Yes</b></div>
-          {row(false)}
-        </div>
-      )}
-      {step >= 2 && (
-        <div className="dp-count" style={ms(100)}>
-          <div className="dp-head"><span>Weighted count</span><b className="pass" style={ms(1600)}>{weightYes} of {TOTAL_VOTES} · Yes</b></div>
-          {row(true)}
-        </div>
-      )}
-      {step >= 3 && <div className="slide-stamp pass" style={ms(300)}>Passes</div>}
-    </div>
+    <VoteBands church={slate(yes)} weighted={slate(yes)} mark={pass ? 'check' : 'x'} markKey={step} markDelay={3000} markAt="30%" />
   );
 }
 
@@ -499,24 +529,31 @@ const INTRO = [
     viz: (step) => <VizBoth step={step} />,
   },
   {
+    title: 'One church, one direction',
+    steps: [
+      ['Each church\u2019s delegate casts one ballot, and all of the church\u2019s votes go the same way.'],
+      ['A church cannot vote Yes with its church vote and No with its weighted votes.'],
+    ],
+    viz: (step) => <VizOneWay step={step} />,
+  },
+  {
+    title: 'One set of churches must win both',
+    steps: [
+      ['Could Yes win the church count with one set of churches\u2026'],
+      ['\u2026and the weighted count with a different set?'],
+      ['No: Emmanuel would vote Yes in one count and No in the other. One set of churches, casting all their votes for Yes, must win both counts.'],
+    ],
+    viz: (step) => <VizOneSet step={step} />,
+  },
+  {
     title: 'Why both?',
     steps: [
       ['Either count alone can be unfair.'],
-      ['Counting churches alone, churches at lower commitment levels can outvote churches at higher levels.'],
-      ['Counting weight alone, a few churches at higher commitment levels can outvote everyone else.'],
-      ['Together, neither group can decide for the other.'],
+      ['Here, two churches at higher commitment levels win the weighted count, but not the church count.'],
+      ['Here, churches at lower commitment levels win the church count, but not the weighted count.'],
+      ['Here, the two largest churches and the smallest together win both counts.'],
     ],
     viz: (step) => <VizWhyBoth step={step} />,
-  },
-  {
-    title: 'Passing both',
-    steps: [
-      ['Now three very different churches vote Yes: the two largest, and the smallest.'],
-      ['Together they make a majority of the church count: 3 of 5.'],
-      [`And together they make a majority of the weighted count: ${FIVE.filter((c) => PASS_YES.includes(c.short)).reduce((t, c) => t + c.votes, 0)} of ${TOTAL_VOTES}.`],
-      ['Large and small, at the lowest commitment level and the highest, they agree. It wins both counts, so it passes.'],
-    ],
-    viz: (step) => <VizDoublePass step={step} />,
   },
   {
     title: 'Now try it',

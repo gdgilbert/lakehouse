@@ -21,6 +21,8 @@
   --amber-soft: #fbf0d6;
   --dollar: #3f7f9e; /* dollar votes */
   --dollar-light: #8cc3dd; /* dollar votes on the dark slides */
+  --vote-yes: #4cb782; /* a Yes vote on the slides */
+  --vote-no: #e0614f; /* a No vote on the slides */
 
   --font-head: 'Newsreader', Georgia, 'Times New Roman', serif;
   --font-body: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -896,3 +898,29 @@ table.standings .win { font-weight: 700; color: var(--green); }
 .fin-need span { display: inline-block; animation: slideRise 0.9s both; }
 @media (prefers-reduced-motion: reduce) { .fin-dots i, .fin-label b, .fin-need span { animation: none; } }
 @media (max-height: 720px) { .fin { gap: 6px; } .fin-band { padding: 6px 4px 8px; } .fin-dots { gap: 4px; } .fin-weighted .fin-dots { min-height: calc(4 * 16px + 3 * 4px); } }
+
+/* Vote bands: churches' votes in two counts, colored Yes (green) or No (red) */
+.vb { position: relative; }
+.vb-icon { height: 40px; }
+.vb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.vb-tally { letter-spacing: 0.04em; text-transform: none; font-size: 13px; color: #fff; white-space: nowrap; animation: fadeIn 0.8s both; }
+.vb-tally em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-left: 6px; padding: 2px 6px; border-radius: 3px; }
+.vb-tally em.maj { background: var(--vote-yes); color: #0f141d; }
+.vb-tally em.nomaj { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.8); }
+.fin-dots i.vb-dot { transition: background 0.8s; }
+.fin-dots i.yes { background: var(--vote-yes); }
+.fin-dots i.no { background: var(--vote-no); }
+.vb-meter { position: relative; height: 10px; margin: 10px 6px 2px; border-radius: 5px; background: rgba(255,255,255,0.08); overflow: visible; }
+.vb-meter .vb-yes, .vb-meter .vb-no { position: absolute; top: 0; bottom: 0; transition: width 1.2s cubic-bezier(0.65, 0, 0.35, 1); }
+.vb-meter .vb-yes { left: 0; background: var(--vote-yes); border-radius: 5px 0 0 5px; }
+.vb-meter .vb-no { right: 0; background: var(--vote-no); border-radius: 0 5px 5px 0; opacity: 0.55; }
+.vb-half { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; }
+.vb-caption span { font-style: normal; font-family: var(--font-body); font-weight: 700; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; }
+.vb-mark { position: absolute; left: 50%; top: 56%; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; background: rgba(15,20,29,0.72); display: flex; align-items: center; justify-content: center; pointer-events: none; animation: markIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1.3) both; }
+.vb-mark svg { width: 78%; height: 78%; fill: none; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 3px 10px rgba(0,0,0,0.6)); }
+.vb-mark.x svg { stroke: var(--vote-no); }
+.vb-mark.check svg { stroke: var(--vote-yes); }
+.vb-mark.ask span { font-family: var(--font-head); font-size: 96px; margin-top: -8px; line-height: 1; color: var(--gold); text-shadow: 0 3px 14px rgba(0,0,0,0.7); }
+@keyframes markIn { from { opacity: 0; transform: scale(0.4); } }
+@media (prefers-reduced-motion: reduce) { .vb-mark, .vb-tally { animation: none; } .fin-dots i.vb-dot, .vb-meter i { transition: none; } }
+@media (max-height: 720px) { .vb .fin-band { padding: 5px 4px 6px; } .vb .fin-label { padding-bottom: 5px; } .vb-meter { margin-top: 7px; } .vb .fin-name { font-size: 13px; } }
