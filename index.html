@@ -3494,8 +3494,10 @@ function App() {
         // Helper to convert statement date MM/DD/YYYY to YYYY-MM-DD for queries
         var toISO = function(s) { var p = s.split("/"); return p[2] + "-" + p[0] + "-" + p[1]; };
         var hasAll = !!cv.allIncome;
-        // Phones: three money columns leave no room for a name, so the name gets its own line.
-        var stack = hasAll && isMobile;
+        // Phones: whole dollars in the two running columns, so every category fits on one line.
+        var tight = hasAll && isMobile;
+        var run = function(n) { return tight ? formatMoney(Math.round(n)).replace(".00", "") : formatMoney(n); };
+        var short = function(k) { return tight ? k.replace(/ \(.*\)$/, "").replace(/^Monthly (?=Contribution)| Payment$/, "") : k; };
         var sRow = function(label, thisMonth, fy, all, opts) {
           opts = opts || {};
           var isBold  = opts.bold;
@@ -3506,18 +3508,18 @@ function App() {
           var clickable = !!opts.onClick;
           return React.createElement("div", {
             onClick: opts.onClick || undefined,
-            style: { display: "grid", gridTemplateColumns: stack ? "1fr 1fr 1fr" : hasAll ? "1fr 100px 100px 100px" : "1fr 100px 100px", gap: stack ? 2 : 4, padding: "5px 8px",
-              background: bg, fontWeight: isBold ? 700 : 400, color: color, fontSize: 13,
+            style: { display: "grid", gridTemplateColumns: tight ? "1fr 70px 59px 59px" : hasAll ? "1fr 100px 100px 100px" : "1fr 100px 100px", gap: 4, padding: tight ? "8px 6px" : "5px 8px",
+              background: bg, fontWeight: isBold ? 700 : 400, color: color, fontSize: tight ? (label ? 12 : 11) : 13, whiteSpace: tight ? "nowrap" : "normal", alignItems: "baseline", fontVariantNumeric: "tabular-nums",
               borderTop: border ? "2px solid " + (opts.borderColor || "#e2e8f0") : "none",
               borderRadius: opts.radiusTop ? "6px 6px 0 0" : opts.radiusBot ? "0 0 6px 6px" : 0,
               cursor: clickable ? "pointer" : "default" }
           },
-            (label || !stack) && React.createElement("div", { style: { paddingLeft: indent ? (stack ? 8 : 16) : 0, gridColumn: stack ? "1 / -1" : "auto",
+            React.createElement("div", { style: { paddingLeft: indent && !tight ? 16 : 0,
               textDecoration: clickable ? "underline" : "none",
               textDecorationColor: clickable ? "#cbd5e1" : "transparent" } }, label),
             React.createElement("div", { style: { textAlign: "right" } }, thisMonth),
-            React.createElement("div", { style: { textAlign: "right", fontStyle: "italic", color: "#64748b" } }, fy),
-            hasAll && React.createElement("div", { style: { textAlign: "right", fontStyle: "italic", color: "#64748b" } }, all)
+            React.createElement("div", { style: { textAlign: "right", fontStyle: tight ? "normal" : "italic", color: "#64748b" } }, fy),
+            hasAll && React.createElement("div", { style: { textAlign: "right", fontStyle: tight ? "normal" : "italic", color: "#64748b" } }, all)
           );
         };
 
@@ -3544,10 +3546,10 @@ function App() {
           sRow("", "This Month", "Fiscal YTD", "All Time", { bold: true, color: "#64748b", bg: "#f1f5f9" }),
 
           // ── Income section ──
-          sRow("Total Income", formatMoney(cv.totalIncome), formatMoney(cv.fyTotalIncome), hasAll && formatMoney(cv.allTotalIncome),
+          sRow("Total Income", formatMoney(cv.totalIncome), run(cv.fyTotalIncome), hasAll && run(cv.allTotalIncome),
             { bold: true, color: "#16a34a", bg: "#f0fdf4", borderTop: true, borderColor: "#bbf7d0", radiusTop: true }),
           incomeKeys.map(function(k, i) {
-            return sRow(k, formatMoney(cv.monthIncome[k]), formatMoney(cv.fyIncome[k]), hasAll && formatMoney(cv.allIncome[k]),
+            return sRow(short(k), formatMoney(cv.monthIncome[k]), run(cv.fyIncome[k]), hasAll && run(cv.allIncome[k]),
               { indent: true, bg: i % 2 === 0 ? "#fafffe" : "#f0fdf4",
                 radiusBot: i === incomeKeys.length - 1,
                 onClick: function() { queryCategorySummary(k, "income"); } });
@@ -3557,10 +3559,11 @@ function App() {
           React.createElement("div", { style: { height: 10 } }),
 
           // ── Expense section ──
-          sRow("Total Expenses", formatMoney(cv.totalExpense), formatMoney(cv.fyTotalExpense), hasAll && formatMoney(cv.allTotalExpense),
+          // On phones the red section already says "expense", so the totals drop their parentheses like the lines below them
+          sRow("Total Expenses", formatMoney(tight ? 0 - cv.totalExpense : cv.totalExpense), run(tight ? 0 - cv.fyTotalExpense : cv.fyTotalExpense), hasAll && run(tight ? 0 - cv.allTotalExpense : cv.allTotalExpense),
             { bold: true, color: "#dc2626", bg: "#fef2f2", borderTop: true, borderColor: "#fecaca", radiusTop: true }),
           expenseKeys.map(function(k, i) {
-            return sRow(k, formatMoney(0 - cv.monthExpense[k]), formatMoney(0 - cv.fyExpense[k]), hasAll && formatMoney(0 - cv.allExpense[k]),
+            return sRow(short(k), formatMoney(0 - cv.monthExpense[k]), run(0 - cv.fyExpense[k]), hasAll && run(0 - cv.allExpense[k]),
               { indent: true, bg: i % 2 === 0 ? "#fffafa" : "#fef2f2",
                 radiusBot: i === expenseKeys.length - 1,
                 onClick: function() { queryCategorySummary(k, "expense"); } });
@@ -3568,7 +3571,7 @@ function App() {
 
           // ── Net ──
           React.createElement("div", { style: { height: 10 } }),
-          sRow("TOTAL MONTHLY NET", formatMoney(cv.net), "", "",
+          sRow(tight ? "Monthly Net" : "TOTAL MONTHLY NET", formatMoney(cv.net), "", "",
             { bold: true, color: cv.net >= 0 ? "#16a34a" : "#dc2626", bg: "#f8fafc",
               borderTop: true, borderColor: "#cbd5e1" }),
 
