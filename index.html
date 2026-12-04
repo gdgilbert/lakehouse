@@ -122,22 +122,48 @@ function useIsMobile(breakpoint = 600) {
 const TYPES = [
   "Rental Income", "Cleaning", "General Expense", "Internet",
   "Utilities (Electric, Water, Trash)", "Mortgage Payment",
+  "Booking Deposit", "Damage Deposit",
   "Monthly Contribution", "Interest", "Projects", "Loan Repayment", "Transfer",
 ];
 const SPENDERS = ["", "Mgg", "Dkg", "Acns"];
-const ACCOUNTS = ["Chase", "Acorns"];
+const ACCOUNTS = ["Chase", "Acorns", "Venmo"];
+// Guest money we're holding that may have to go back. Not income until it's released.
+// Today in the user's own timezone (toISOString is UTC, which is already tomorrow in the evening)
+const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const DEPOSIT_TYPES = ["Booking Deposit", "Damage Deposit"];
+const isDeposit = (t) => DEPOSIT_TYPES.includes(t);
+const ACCT_STYLE = {
+  Chase:  { bg: "#dbeafe", fg: "#1e40af", prefix: "CH", last: "lastCH" },
+  Acorns: { bg: "#dcfce7", fg: "#166534", prefix: "AC", last: "lastAC" },
+  Venmo:  { bg: "#e0f2fe", fg: "#0369a1", prefix: "VE", last: "lastVE" },
+};
+const acctStyle = (a) => ACCT_STYLE[a] || ACCT_STYLE.Acorns;
+// How many ledger numbers one queued item will use up in each account
+const acctUse = (t) => {
+  const n = { Chase: 0, Acorns: 0, Venmo: 0 };
+  if (t.type === "Transfer") {
+    if (t.transferDir === "acorns-general-to-checking") n.Acorns = 2;
+    else { n.Chase = 1; n[/venmo/.test(t.transferDir) ? "Venmo" : "Acorns"] = 1; }
+  } else if (t.type === "Monthly Contribution" && t.isSplit) {
+    n.Chase = ((parseFloat(t.splitCash) || 0) > 0 ? 1 : 0) + ((parseFloat(t.splitExpenses) || 0) > 0 ? 1 : 0);
+    n.Acorns = (parseFloat(t.splitAcorns) || 0) > 0 ? 1 : 0;
+  } else n[t.account] = 1;
+  return n;
+};
 const ACORNS_SUBS = ["Checking", "General"];
 const TRANSFER_DIRS = [
   { value: "acorns-general-to-chase", label: "Acorns General \u2192 Chase" },
   { value: "chase-to-acorns-general", label: "Chase \u2192 Acorns General" },
   { value: "acorns-general-to-checking", label: "Acorns General \u2192 Acorns Checking" },
+  { value: "venmo-to-chase", label: "Venmo \u2192 Chase" },
+  { value: "chase-to-venmo", label: "Chase \u2192 Venmo" },
 ];
 
 const CATEGORIES = [
   "Rental Income", "Interest", "Monthly Contribution",
   "Startup Costs", "Cleaning", "Internet",
   "Utilities (Electric, Water, Trash)", "Mortgage Payment", "General Expense",
-  "Projects", "Loan Repayment", "Transfer",
+  "Projects", "Loan Repayment", "Booking Deposit", "Damage Deposit", "Transfer",
 ];
 const QUICK_ADDS = [
   { emoji: "\uD83C\uDFE0", label: "Mortgage",  type: "Mortgage Payment", amount: "3330.11", account: "Chase", description: "Mortgage Payment" },
@@ -161,6 +187,7 @@ const QUICK_ADDS = [
   { emoji: "\uD83D\uDC68", label: "MGG Monthly", type: "Monthly Contribution", amount: "2000.00", spender: "Mgg",
     description: "MGG Monthly Contribution", isSplit: true },
   { emoji: "\uD83C\uDFE6", label: "Loan Repay", type: "Loan Repayment", amount: "200.00", account: "Chase", description: "Edward Jones payment (steps)" },
+  { emoji: "🔑", label: "Guest Deposit", type: "Booking Deposit", amount: "", account: "Venmo", description: "" },
 ];
 // Predictable once-a-month items, matched against the current month's transactions for the checklist.
 // label matches a QUICK_ADDS entry (for one-tap Add); match = how to detect it in the ledger.
@@ -294,8 +321,10 @@ const buildDashboardData = (txns) => {
     const m = +p[0], y = +p[2];
     if (!y || !m) return;
     const key = y + "-" + String(m).padStart(2, "0");
-    if (!byMonth[key]) byMonth[key] = { key: key, y: y, m: m, label: mAbbr[m - 1] + " " + String(y).slice(2), income: 0, expense: 0 };
+    if (!byMonth[key]) byMonth[key] = { key: key, y: y, m: m, label: mAbbr[m - 1] + " " + String(y).slice(2), income: 0, expense: 0, held: 0 };
     const type = t.type || "Other";
+    // Guest deposits move cash but are neither income nor expense
+    if (isDeposit(type)) { byMonth[key].held += amt; return; }
     if (amt >= 0) {
       byMonth[key].income += amt;
       fyIncome[type] = (fyIncome[type] || 0) + amt;
@@ -311,7 +340,7 @@ const buildDashboardData = (txns) => {
 
   const months = Object.keys(byMonth).map((k) => byMonth[k]).sort((a, b) => (a.y - b.y) || (a.m - b.m));
   let run = 0;
-  months.forEach((mo) => { run += (mo.income - mo.expense); mo.net = mo.income - mo.expense; mo.cumNet = run; });
+  months.forEach((mo) => { run += (mo.income - mo.expense + mo.held); mo.net = mo.income - mo.expense; mo.cumNet = run; });
 
   const ytdPL = computeYtdPL({ fyIncome: fyIncome, fyExpense: fyExpense, fyTotalExpense: fyTotalExpense });
   const totalExpense = Object.keys(expenseByType).reduce((s, k) => s + expenseByType[k], 0);
@@ -347,6 +376,8 @@ const SCHED_E_MAP = {
   "Monthly Contribution":                { kind: "excluded", bucket: "contributions" },
   "Projects":                            { kind: "excluded", bucket: "projects" },
   "Loan Repayment":                      { kind: "excluded", bucket: "loanRepay" },
+  "Booking Deposit":                     { kind: "deposit" },
+  "Damage Deposit":                      { kind: "deposit" },
 };
 // Canonical order + labels for the deductible expense lines we may render.
 const SCHED_E_LINES = [
@@ -364,7 +395,7 @@ const buildSchedE = (txns, year) => {
   const num = (v) => typeof v === "number" ? v : (parseFloat(v) || 0);
   const expenseByLine = {};   // lineNum -> total (positive)
   const lineDetail = {};      // lineNum -> { typeName: amount } (for 17/19 breakdowns)
-  const excl = { investmentIncome: 0, contributions: 0, projects: 0, loanRepay: 0, otherIncome: 0 };
+  const excl = { investmentIncome: 0, contributions: 0, projects: 0, loanRepay: 0, otherIncome: 0, deposits: 0 };
   const otherIncomeDetail = {};
   let rents = 0, mortgageTotal = 0, mortgageCount = 0;
 
@@ -386,6 +417,7 @@ const buildSchedE = (txns, year) => {
       else if (m.kind === "expense") { if (amt < 0) addExpense(m.line, type); else asOtherIncome(type, amt); }
       else if (m.kind === "mortgage") { if (amt < 0) { mortgageTotal += a; mortgageCount++; } else asOtherIncome(type, amt); }
       else if (m.kind === "investment-income") excl.investmentIncome += amt;
+      else if (m.kind === "deposit") excl.deposits += amt;
       else if (m.kind === "excluded") excl[m.bucket] += a;
     } else {
       // Unknown/dynamic type: classify by sign. Negative → Line 19 (Other); positive → other income (review).
@@ -410,12 +442,12 @@ const buildSchedE = (txns, year) => {
 };
 
 const emptyForm = {
-  type: "", date: new Date().toISOString().split("T")[0],
+  type: "", date: todayISO(),
   spender: "", account: "Chase", acornsSub: "Checking", description: "", amount: "",
   signOverride: null, isSplit: false, splitCash: "", splitAcorns: "", splitAcornsSub: "Checking",
   splitExpenses: "", splitExpenseDesc: "", notes: "",
   emailReminder: false, emailNotes: "",
-  transferDir: "acorns-general-to-chase",
+  transferDir: "acorns-general-to-chase", venmoFee: "",
 };
 
 /* ── Balance card ────────────────────────────────────────── */
@@ -707,7 +739,7 @@ function generateReportPDF(groups, grandTotal, filterInfo) {
   y += 4;
   doc.text("Generated: " + new Date().toLocaleString(), W / 2, y, { align: "center" });
 
-  var filename = "LakeHouse_Report_" + new Date().toISOString().split("T")[0] + ".pdf";
+  var filename = "LakeHouse_Report_" + todayISO() + ".pdf";
   return { base64: doc.output("datauristring").split(",")[1], filename: filename, doc: doc };
 }
 
@@ -789,6 +821,7 @@ function generateSchedEPDF(pk) {
   noteLine("Owner capital contributions - not rental income.");
   row("Projects (loan-funded improvements)", fmtM(pk.excl.projects));
   noteLine("Capital improvements - capitalize and depreciate over time (Line 18), not expensed in one year.");
+  if (pk.excl.deposits) { row("Guest deposits (net change held)", fmtM(pk.excl.deposits)); noteLine("Money held for guests. Ask your CPA how to treat deposits held over year end."); }
   row("Loan principal repayments", fmtM(pk.excl.loanRepay));
   noteLine("Repaying borrowed principal is not a deductible expense.");
   if (pk.excl.otherIncome > 0) { row("Other income (review)", fmtM(pk.excl.otherIncome)); noteLine("Uncategorized income - confirm where this belongs."); }
@@ -868,6 +901,51 @@ function CountUp(props) {
   return React.createElement("span", { style: props.style }, props.format ? props.format(v) : v);
 }
 
+/* ── Deposits held: every open guest deposit, with release buttons ── */
+function DepositsCard({ deposits, busy, onRelease }) {
+  const [act, setAct] = useState(null);   // { rr, mode, amount, account, date }
+  const h = React.createElement, open = deposits.open || [];
+  const field = { padding: "7px 10px", borderRadius: 8, border: "1px solid #d1d5db", fontSize: 13, background: "white", minWidth: 0 };
+  const btn = (bg, fg) => ({ background: bg, color: fg, border: "1px solid " + (bg === "white" ? "#cbd5e1" : bg), borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 600 });
+  const start = (d, mode) => {
+    setAct({ rr: d.rr, mode, amount: d.remaining.toFixed(2), account: /^ve/i.test(d.pair) ? "Venmo" : /^ac/i.test(d.pair) ? "Acorns" : "Chase",
+      date: todayISO() });
+  };
+  return h("div", { style: { background: "white", borderRadius: 12, padding: 16, boxShadow: "0 4px 16px rgba(0,0,0,0.25)", marginBottom: 16 } },
+    h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+      h("h3", { style: { fontSize: 14, color: "#1e293b" } }, "Deposits Held"),
+      h("span", { style: { fontSize: 15, fontWeight: 700, color: "#b45309" } }, formatMoney(deposits.held))),
+    open.length === 0 && h("p", { style: { fontSize: 12, color: "#64748b", marginTop: 6 } }, "No guest deposits are being held right now."),
+    ...open.map(d => {
+      const damage = d.type === "Damage Deposit", on = act && act.rr === d.rr;
+      const amt = on ? parseFloat(act.amount) : 0, valid = on && act.date && amt > 0 && amt <= d.remaining + 0.001;
+      return h("div", { key: d.rr, style: { borderTop: "1px solid #f1f5f9", marginTop: 10, paddingTop: 10 } },
+        h("div", { style: { display: "flex", justifyContent: "space-between", gap: 10 } },
+          h("div", null,
+            h("div", { style: { fontSize: 13, fontWeight: 600, color: "#1e293b" } }, d.description),
+            h("div", { style: { fontSize: 11, color: "#64748b", marginTop: 2 } }, d.type + " · " + d.date + " · " + d.rr + (d.remaining < d.amount ? " · " + formatMoney(d.amount) + " originally" : ""))),
+          h("div", { style: { fontSize: 14, fontWeight: 700, color: "#1e293b" } }, formatMoney(d.remaining))),
+        !on ? h("div", { style: { display: "flex", gap: 8, marginTop: 8 } },
+            h("button", { disabled: busy, onClick: () => start(d, "earn"), style: btn("white", "#1e293b") }, damage ? "Keep for damage" : "Guest stayed"),
+            h("button", { disabled: busy, onClick: () => start(d, "refund"), style: btn("white", "#1e293b") }, damage ? "Return to guest" : "Refund guest"))
+          : h("div", { style: { background: "#f8fafc", borderRadius: 8, padding: 10, marginTop: 8 } },
+            h("div", { style: { fontSize: 12, color: "#475569", marginBottom: 8 } }, act.mode === "earn"
+              ? "Counts this as Rental Income. No cash moves."
+              : "Records the refund. Send the money to the guest yourself."),
+            h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+              h("input", { "aria-label": "Amount", type: "number", inputMode: "decimal", step: "0.01", value: act.amount, onWheel: e => e.currentTarget.blur(), onChange: e => setAct({ ...act, amount: e.target.value }), style: { ...field, width: 100 } }),
+              h("input", { "aria-label": "Date", type: "date", value: act.date, onChange: e => setAct({ ...act, date: e.target.value }), style: field }),
+              act.mode === "refund" && h("select", { "aria-label": "Refunded from", value: act.account, onChange: e => setAct({ ...act, account: e.target.value }), style: field },
+                ...ACCOUNTS.map(a => h("option", { key: a, value: a }, "From " + a)))),
+            h("div", { style: { display: "flex", gap: 8, marginTop: 10 } },
+              h("button", { disabled: busy || !valid, onClick: async () => { if (await onRelease(d, act)) setAct(null); }, style: btn(busy || !valid ? "#94a3b8" : "#2563eb", "white") },
+                busy ? "Saving…" : act.mode === "earn" ? "Record income" : "Record refund"),
+              h("button", { disabled: busy, onClick: () => setAct(null), style: btn("white", "#475569") }, "Cancel"))));
+    }),
+    deposits.unmatched < 0 && h("p", { style: { fontSize: 12, color: "#b45309", marginTop: 10 } },
+      formatMoney(Math.abs(deposits.unmatched)) + " in refunds doesn't say which deposit it belongs to. Put the deposit's RR number in that row's description in the sheet."));
+}
+
 /* ══════════════════════════════════════════════════════════ */
 function App() {
   const isMobile = useIsMobile();
@@ -927,18 +1005,21 @@ function App() {
     if (!qa) return;
     setForm({ ...emptyForm, type: qa.type, amount: qa.amount, account: qa.account || "Chase",
       spender: qa.spender || "", description: qa.descFn ? qa.descFn() : qa.description,
-      date: qa.dateFn ? qa.dateFn() : new Date().toISOString().split("T")[0],
+      date: qa.dateFn ? qa.dateFn() : todayISO(),
       notes: qa.notes || "", emailReminder: qa.emailReminder || false, emailNotes: qa.emailNotes || "",
       isSplit: qa.isSplit || false });
   };
-  const isIncomeType = (t) => ["Rental Income", "Interest", "Monthly Contribution"].includes(t);
+  const isIncomeType = (t) => isDeposit(t) || ["Rental Income", "Interest", "Monthly Contribution"].includes(t);
+  // Only offer Venmo/deposits once the updated backend is answering; the old one would misfile them.
+  const hasVenmo = !!scriptUrl && typeof state.venmoBalance === "number";
+  const deposits = state.deposits || { held: 0, unmatched: 0, open: [] };
 
   /* ── Validation ──────────────────────────────────────── */
   const validate = () => {
     if (!form.type) return "Select a transaction type";
     if (!form.date) return "Enter a date";
     if (!form.amount || isNaN(parseFloat(form.amount)) || parseFloat(form.amount) === 0) return "Enter a valid amount";
-    if (!form.description) return "Enter a description";
+    if (!form.description) return isDeposit(form.type) ? "Enter the guest's name" : "Enter a description";
     if (form.type === "Monthly Contribution" && form.isSplit) {
       const r = (v) => Math.round((parseFloat(v) || 0) * 100) / 100;
       const total = r(form.splitCash) + r(form.splitAcorns) + r(form.splitExpenses);
@@ -952,70 +1033,30 @@ function App() {
   const addToQueue = () => {
     const err = validate();
     if (err) { flash(err, true); return; }
-    if (form.type === "Transfer") {
-      setQueue(q => [...q, { ...form, rrNum: "", acctNum: "", isIncome: false }]);
-      setForm({...emptyForm});
-      return;
-    }
-    const nonTransferCount = queue.filter(t => t.type !== "Transfer").length;
-    const nextRR = state.lastRR + 1 + nonTransferCount;
-    const isChase = form.account === "Chase";
-    // Count CH/AC consumed by all queued items
-    let chUsed = 0, acUsed = 0;
-    queue.forEach(t => {
-      if (t.type === "Transfer") {
-        if (t.transferDir !== "acorns-general-to-checking") chUsed++;
-        acUsed += t.transferDir === "acorns-general-to-checking" ? 2 : 1;
-      } else if (t.type === "Monthly Contribution" && t.isSplit) {
-        // A split consumes a CH for cash, a CH for unreimbursed expenses, and an AC for the Acorns portion
-        if ((parseFloat(t.splitCash) || 0) > 0) chUsed++;
-        if ((parseFloat(t.splitExpenses) || 0) > 0) chUsed++;
-        if ((parseFloat(t.splitAcorns) || 0) > 0) acUsed++;
-      } else {
-        if (t.account === "Chase") chUsed++; else acUsed++;
-      }
-    });
-    const nextAcct = isChase ? state.lastCH + 1 + chUsed : state.lastAC + 1 + acUsed;
-    const resolvedIncome = form.signOverride ? form.signOverride === "income" : isIncomeType(form.type);
-    setQueue(q => [...q, {
-      ...form, rrNum: padNum("RR", nextRR),
-      acctNum: isChase ? padNum("CH", nextAcct) : padNum("AC", nextAcct),
-      isIncome: resolvedIncome,
-    }]);
+    const income = isDeposit(form.type) || (form.signOverride ? form.signOverride === "income" : isIncomeType(form.type));
+    const items = [{ ...form, isIncome: form.type !== "Transfer" && income }];
+    const fee = parseFloat(form.venmoFee) || 0;
+    if (form.account === "Venmo" && form.type !== "Transfer" && income && fee > 0)
+      items.push({ ...emptyForm, type: "General Expense", account: "Venmo", date: form.date,
+        description: "Venmo fee: " + form.description, amount: fee.toFixed(2), isIncome: false });
+    setQueue(q => renumber([...q, ...items]));
     setForm({...emptyForm});
   };
 
-  const removeFromQueue = (index) => {
-    setQueue(q => {
-      const newQ = q.filter((_, i) => i !== index);
-      let rrC = 0, chC = 0, acC = 0;
-      return newQ.map(tx => {
-        if (tx.type === "Transfer") {
-          // Transfers consume CH/AC numbers but no RR
-          if (tx.transferDir !== "acorns-general-to-checking") chC++;
-          acC += tx.transferDir === "acorns-general-to-checking" ? 2 : 1;
-          return { ...tx };
-        }
-        rrC++;
-        if (tx.type === "Monthly Contribution" && tx.isSplit) {
-          const hasCash = (parseFloat(tx.splitCash) || 0) > 0;
-          const hasExp  = (parseFloat(tx.splitExpenses) || 0) > 0;
-          const hasAc   = (parseFloat(tx.splitAcorns) || 0) > 0;
-          let acct = "";
-          if (hasCash || hasExp) acct = padNum("CH", state.lastCH + chC + 1);
-          else if (hasAc) acct = padNum("AC", state.lastAC + acC + 1);
-          if (hasCash) chC++;
-          if (hasExp) chC++;
-          if (hasAc) acC++;
-          return { ...tx, rrNum: padNum("RR", state.lastRR + rrC), acctNum: acct };
-        }
-        const isChase = tx.account === "Chase";
-        if (isChase) chC++; else acC++;
-        return { ...tx, rrNum: padNum("RR", state.lastRR + rrC),
-          acctNum: isChase ? padNum("CH", state.lastCH + chC) : padNum("AC", state.lastAC + acC) };
-      });
+  // Predicted RR / account numbers for everything queued (the sheet assigns the real ones)
+  const renumber = (items) => {
+    let rr = state.lastRR;
+    const used = { Chase: 0, Acorns: 0, Venmo: 0 };
+    return items.map(tx => {
+      const n = acctUse(tx);
+      const acct = tx.isSplit ? (n.Chase ? "Chase" : "Acorns") : tx.account;
+      const st = acctStyle(acct);
+      const acctNum = tx.type === "Transfer" ? "" : padNum(st.prefix, (state[st.last] || 0) + used[acct] + 1);
+      Object.keys(n).forEach(k => { used[k] += n[k]; });
+      return { ...tx, acctNum, rrNum: tx.type === "Transfer" ? "" : padNum("RR", ++rr) };
     });
   };
+  const removeFromQueue = (index) => setQueue(q => renumber(q.filter((_, i) => i !== index)));
 
   /* ── Process all — the big "Go" ──────────────────────── */
   const processAll = async () => {
@@ -1054,6 +1095,7 @@ function App() {
 
     let success = false;
     let emailSent = false;
+    let saved = [];   // real numbers assigned by the sheet
 
     if (scriptUrl) {
       // ── POST to Google Sheet ──
@@ -1073,6 +1115,7 @@ function App() {
           setState(merged);
           save(SK.state, merged);
           success = true;
+          saved = result.results || [];
           emailSent = !!result.emailSent;
         } else {
           flash("Sheet error: " + (result.error || "Unknown error"), true);
@@ -1110,7 +1153,7 @@ function App() {
     if (!success) return;
 
     // Local history
-    const processed = queue.map(tx => {
+    const processed = queue.map((tx, qi) => {
       if (tx.type === "Transfer") {
         const dir = (TRANSFER_DIRS.find(d => d.value === tx.transferDir) || {}).label || tx.transferDir;
         return { rrNum: "", acctNum: dir, account: "Transfer", type: "Transfer",
@@ -1119,7 +1162,7 @@ function App() {
           notes: tx.notes, processedAt: new Date().toISOString() };
       }
       const amt = tx.isIncome ? Math.abs(parseFloat(tx.amount)) : -Math.abs(parseFloat(tx.amount));
-      return { rrNum: tx.rrNum, acctNum: tx.acctNum, account: tx.account, type: tx.type,
+      return { rrNum: (saved[qi] || {}).rrNum || tx.rrNum, acctNum: (saved[qi] || {}).acctNum || tx.acctNum, account: tx.account, type: tx.type,
         date: tx.date, spender: tx.spender, description: tx.description, amount: amt,
         notes: tx.notes, processedAt: new Date().toISOString() };
     });
@@ -1152,13 +1195,14 @@ function App() {
       return;
     }
     if (!window.confirm("Undo the last batch? This appends reversing entries for " + items.length + " transaction(s) — it does not delete anything.")) return;
-    const today = new Date().toISOString().split("T")[0];
+    const today = todayISO();
     const reversals = items.map((t, i) => {
       const rr = (lastBatch.rrNums && lastBatch.rrNums[i]) || "";
       return {
         account: t.account, type: t.type, date: today, spender: t.spender || "",
         description: "Reversal" + (rr ? " of " + rr : "") + (t.description ? ": " + t.description : ""),
-        amount: -t.amount, notes: "Auto-reversal", acornsSub: t.acornsSub || "Checking"
+        amount: -t.amount, notes: "Auto-reversal", acornsSub: t.acornsSub || "Checking",
+        ...(isDeposit(t.type) && rr && { depositRef: rr })
       };
     });
     setProcessing(true);
@@ -1181,6 +1225,30 @@ function App() {
     setProcessing(false);
   };
 
+  /* ── Release a guest deposit: earn it as income, or record a refund ── */
+  const releaseDeposit = async (d, a) => {
+    const amt = Math.round(parseFloat(a.amount) * 100) / 100;
+    const row = (type, amount, description) => ({ account: a.account, type, date: a.date, spender: "", description, amount, notes: "", acornsSub: "Checking" });
+    const out = { ...row(d.type, -amt, (a.mode === "refund" ? "Refund of " : "Earned: ") + d.rr + " - " + d.description), depositRef: d.rr };
+    const transactions = a.mode === "refund" ? [out]
+      : [out, row("Rental Income", amt, d.description + (d.type === "Damage Deposit" ? " (kept damage deposit " : " (deposit ") + d.rr + ")")];
+    setProcessing(true);
+    let ok = false;
+    try {
+      const res = await fetch(scriptUrl, { method: "POST", body: JSON.stringify(withTok({ transactions })) });
+      const result = await res.json();
+      if (result.success && result.state) {
+        const merged = Object.assign({}, result.state, { statementPeriods: result.state.statementPeriods || state.statementPeriods });
+        setState(merged); save(SK.state, merged); setLastBatch(null); ok = true;
+        const nh = [...history, ...transactions.map((t, i) => ({ ...t, rrNum: (result.results[i] || {}).rrNum || "", acctNum: (result.results[i] || {}).acctNum || "", processedAt: new Date().toISOString() }))];
+        setHistory(nh); save(SK.history, nh);
+        flash(a.mode === "refund" ? formatMoney(amt) + " refund recorded." : formatMoney(amt) + " is now rental income.");
+      } else flash("Not saved: " + (result.error || "unknown error"), true);
+    } catch (e) { flash("Could not reach Google Sheet. Sync before trying again: " + e.message, true); }
+    setProcessing(false);
+    return ok;
+  };
+
   /* ── This month's bills checklist ────────────────────── */
   const loadBills = async () => {
     if (billsView.open) { setBillsView(v => ({ ...v, open: false })); return; }
@@ -1188,7 +1256,7 @@ function App() {
     setBillsView({ open: true, loading: true, found: {}, error: null });
     const now = new Date();
     const first = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
-    const today = now.toISOString().split("T")[0];
+    const today = todayISO();
     try {
       const res = await fetch(scriptUrl, { method: "POST",
         body: JSON.stringify(withTok({ action: "queryTransactions", categories: ["all"], startDate: first, endDate: today })) });
@@ -1216,7 +1284,7 @@ function App() {
   const [monthlyGroup, setMonthlyGroup] = useState("statement"); // "calendar" | "statement"
   const [expandedPeriods, setExpandedPeriods] = useState({}); // Monthly Summary: which period rows are expanded
   const [txBrowserFilters, setTxBrowserFilters] = useState({
-    categories: ["all"], startDate: "", endDate: new Date().toISOString().split("T")[0], allTime: false
+    categories: ["all"], startDate: "", endDate: todayISO(), allTime: false
   });
   const [catMenuOpen, setCatMenuOpen] = useState(false);
   const [txCatSummaryView, setTxCatSummaryView] = useState(null);
@@ -1230,7 +1298,7 @@ function App() {
     if (!scriptUrl) { flash("Set your Script URL in Settings first.", true); return; }
     setClosingStatement(true);
     try {
-      const today = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+      const today = todayISO(); // YYYY-MM-DD
       const res = await fetch(scriptUrl, {
         method: "POST",
         body: JSON.stringify(withTok({ action: "closeMonth", endDate: today }))
@@ -1471,39 +1539,28 @@ function App() {
   };
 
   /* ── Derived values ──────────────────────────────────── */
-  // Count CH/AC numbers consumed by all queued items (regular + transfers)
-  let qCH = 0, qAC = 0;
-  queue.forEach(t => {
-    if (t.type === "Transfer") {
-      if (t.transferDir !== "acorns-general-to-checking") qCH++;
-      qAC += t.transferDir === "acorns-general-to-checking" ? 2 : 1;
-    } else {
-      if (t.account === "Chase") qCH++; else qAC++;
-    }
-  });
   const currentRR = padNum("RR", state.lastRR + 1 + queue.filter(t => t.type !== "Transfer").length);
-  const currentAcct = form.account === "Chase"
-    ? padNum("CH", state.lastCH + 1 + qCH)
-    : padNum("AC", state.lastAC + 1 + qAC);
+  const formAcct = acctStyle(form.account);
+  const currentAcct = padNum(formAcct.prefix, (state[formAcct.last] || 0) + 1 + queue.reduce((s, t) => s + acctUse(t)[form.account], 0));
 
-  const projectedTotal = queue.reduce((sum, tx) => {
-    const amt = tx.isIncome ? Math.abs(parseFloat(tx.amount)) : -Math.abs(parseFloat(tx.amount));
-    return sum + amt;
-  }, state.grandTotal);
+  // Transfers only move money between accounts, so they never change the total
+  const signed = (t) => (t.isIncome ? 1 : -1) * (Math.abs(parseFloat(t.amount)) || 0);
+  const projectedTotal = queue.reduce((s, t) => t.type === "Transfer" ? s : s + signed(t), state.grandTotal);
+  const projectedHeld = queue.reduce((s, t) => isDeposit(t.type) ? s + signed(t) : s, deposits.held);
 
-  // Split- and transfer-aware projected delta for the Chase / Acorns balance cards
+  // Split- and transfer-aware projected delta for each balance card
   const queueDelta = (account) => queue.reduce((s, t) => {
-    const amt = Math.abs(parseFloat(t.amount)) || 0;
     if (t.type === "Transfer") {
-      if (account === "Chase") return s + (t.transferDir === "acorns-general-to-chase" ? amt : t.transferDir === "chase-to-acorns-general" ? -amt : 0);
-      return s + (t.transferDir === "chase-to-acorns-general" ? amt : t.transferDir === "acorns-general-to-chase" ? -amt : 0);
+      if (t.transferDir === "acorns-general-to-checking") return s;   // stays inside Acorns
+      const [from, to] = t.transferDir.replace(/-general|-checking/g, "").split("-to-").map(x => x[0].toUpperCase() + x.slice(1));
+      const amt = Math.abs(parseFloat(t.amount)) || 0;
+      return s + (to === account ? amt : 0) - (from === account ? amt : 0);
     }
     if (t.type === "Monthly Contribution" && t.isSplit) {
       if (account === "Chase") return s + (parseFloat(t.splitCash) || 0) + (parseFloat(t.splitExpenses) || 0);
-      return s + (parseFloat(t.splitAcorns) || 0);
+      return account === "Acorns" ? s + (parseFloat(t.splitAcorns) || 0) : s;
     }
-    if (t.account !== account) return s;
-    return s + (t.isIncome ? amt : -amt);
+    return t.account === account ? s + signed(t) : s;
   }, 0);
 
   /* ── Shared styles ───────────────────────────────────── */
@@ -1610,7 +1667,7 @@ function App() {
           y += 4;
           doc.text("Generated: " + new Date().toLocaleString(), W / 2, y, { align: "center" });
 
-          var filename = "LakeHouse_" + cv.category.replace(/[^a-zA-Z0-9]/g, "_") + "_Summary_" + new Date().toISOString().split("T")[0] + ".pdf";
+          var filename = "LakeHouse_" + cv.category.replace(/[^a-zA-Z0-9]/g, "_") + "_Summary_" + todayISO() + ".pdf";
           return { base64: doc.output("datauristring").split(",")[1], filename: filename };
         };
 
@@ -2186,7 +2243,7 @@ function App() {
           y += 4;
           doc.text("Generated: " + new Date().toLocaleString(), W / 2, y, { align: "center" });
 
-          var filename = "LakeHouse_MonthlySummary_" + new Date().toISOString().split("T")[0] + ".pdf";
+          var filename = "LakeHouse_MonthlySummary_" + todayISO() + ".pdf";
           return { base64: doc.output("datauristring").split(",")[1], filename: filename };
         };
 
@@ -2573,6 +2630,7 @@ function App() {
       rows.push(["Not on Schedule E", "-", "Interest income (Acorns)", pk.excl.investmentIncome.toFixed(2), "Schedule B, not Schedule E"]);
       rows.push(["Not on Schedule E", "-", "Owner contributions", pk.excl.contributions.toFixed(2), "Capital, not income"]);
       rows.push(["Not on Schedule E", "-", "Projects (loan-funded)", pk.excl.projects.toFixed(2), "Capitalize & depreciate"]);
+      if (pk.excl.deposits) rows.push(["Not on Schedule E", "-", "Guest deposits (net change held)", pk.excl.deposits.toFixed(2), "Held for guests; ask your CPA about deposits held over year end"]);
       rows.push(["Not on Schedule E", "-", "Loan principal repayments", pk.excl.loanRepay.toFixed(2), "Not deductible"]);
       if (pk.excl.otherIncome > 0) rows.push(["Not on Schedule E", "-", "Other income (review)", pk.excl.otherIncome.toFixed(2), ""]);
       const csv = "﻿" + rows.map((r) => r.map(c).join(",")).join("\n");
@@ -2644,6 +2702,8 @@ function App() {
         note("Owner capital contributions — not rental income."),
         tr("Projects (loan-funded improvements)", formatMoney(pk.excl.projects)),
         note("Capital improvements — capitalize and depreciate (Line 18) over time, not expensed in one year."),
+        pk.excl.deposits !== 0 && tr("Guest deposits (net change held)", formatMoney(pk.excl.deposits)),
+        pk.excl.deposits !== 0 && note("Money held for guests. Ask your CPA how to treat deposits held over year end."),
         tr("Loan principal repayments", formatMoney(pk.excl.loanRepay)),
         note("Repaying borrowed principal is not a deductible expense."),
         pk.excl.otherIncome > 0 && tr("Other income (review)", formatMoney(pk.excl.otherIncome)),
@@ -2709,7 +2769,12 @@ function App() {
         React.createElement("div", { style: { fontSize: 28, fontWeight: 700,
           color: projectedTotal >= 0 ? "#1a7a4c" : "#c0392b" } }, formatMoney(projectedTotal)),
         React.createElement("div", { style: { fontSize: 11, color: "#999", marginTop: 2 } },
-          queue.length > 0 ? "After " + queue.length + " queued" : "Current")
+          queue.length > 0 ? "After " + queue.length + " queued" : "Current"),
+        hasVenmo && React.createElement("div", { style: { display: "flex", justifyContent: "center", gap: 28, marginTop: 12, paddingTop: 12, borderTop: "1px solid #e2e8f0" } },
+          ...[["Available", projectedTotal - projectedHeld, "#1a7a4c"], ["Deposits held", projectedHeld, "#b45309"]].map(([label, v, color]) =>
+            React.createElement("div", { key: label },
+              React.createElement("div", { style: { fontSize: 11, color: "#64748b" } }, label),
+              React.createElement("div", { style: { fontSize: 17, fontWeight: 700, color: v < 0 ? "#c0392b" : color } }, formatMoney(v)))))
       ),
       // Chase + Acorns side by side
       React.createElement("div", { style: { display: "flex", gap: 10, flexWrap: "wrap" } },
@@ -2737,6 +2802,17 @@ function App() {
           React.createElement("div", { style: { fontSize: 10, color: "#6b7280", marginTop: 2 } },
             "Investment: " + formatMoney(state.acornsBalance - state.acornsChecking) +
             "  |  Checking: " + formatMoney(state.acornsChecking))
+        ),
+        hasVenmo && React.createElement("div", {
+          style: { background: "#f0f9ff", borderRadius: 10, padding: "12px 16px",
+            boxShadow: "0 4px 16px rgba(0,0,0,0.25)", flex: 1, minWidth: 150 }
+        },
+          React.createElement("div", { style: { fontSize: 12, color: "#0369a1", fontWeight: 600, marginBottom: 3 } }, "Venmo"),
+          React.createElement("div", { style: { fontSize: 18, fontWeight: 700,
+            color: (state.venmoBalance + queueDelta("Venmo")) >= 0 ? "#1a7a4c" : "#c0392b" } },
+            formatMoney(state.venmoBalance + queueDelta("Venmo"))),
+          React.createElement("div", { style: { fontSize: 10, color: "#6b7280", marginTop: 2 } },
+            "Last: VE" + String(state.lastVE || 0).padStart(3,"0"))
         )
       )
     ),
@@ -2841,8 +2917,8 @@ function App() {
     React.createElement("div", { style: { display: "flex", gap: 10, marginBottom: 16, flexDirection: isMobile ? "column" : "row" } },
       React.createElement("button", {
         onClick: () => {
-          setTxBrowserFilters({ categories: ["all"], startDate: "", endDate: new Date().toISOString().split("T")[0] });
-          setTxBrowserView({ categories: ["all"], startDate: "", endDate: new Date().toISOString().split("T")[0],
+          setTxBrowserFilters({ categories: ["all"], startDate: "", endDate: todayISO() });
+          setTxBrowserView({ categories: ["all"], startDate: "", endDate: todayISO(),
             results: null, loading: false, error: null, sortCol: null, sortDir: "asc" });
         },
         style: { ...bp, flex: 1, background: "#2563eb", padding: "12px 24px", borderRadius: 10 }
@@ -2866,9 +2942,9 @@ function App() {
       // Quick-Add buttons
       React.createElement("div", { style: { display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap", alignItems: "center" } },
         React.createElement("span", { style: { fontSize: 11, color: "#94a3b8", marginRight: 2 } }, "Quick:"),
-        ...QUICK_ADDS.map(qa =>
+        ...QUICK_ADDS.filter(qa => hasVenmo || qa.account !== "Venmo").map(qa =>
           React.createElement("button", { key: qa.label,
-            onClick: () => { applyQuickAdd(qa); flash(qa.label + " filled — review, then Add to Queue."); },
+            onClick: () => { applyQuickAdd(qa); flash(qa.amount ? qa.label + " filled — review, then Add to Queue." : "Enter the guest's name and amount."); },
             style: { background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: 20,
               padding: isMobile ? "8px 16px" : "7px 14px", fontSize: isMobile ? 13 : 12, cursor: "pointer", color: "#0c4a6e",
               fontWeight: 500, display: "flex", alignItems: "center", gap: 4 }
@@ -2927,7 +3003,7 @@ function App() {
           React.createElement("label", { style: ls }, "Type *"),
           React.createElement("select", { value: form.type, onChange: e => { updateForm("type", e.target.value); updateForm("signOverride", null); }, style: {...is, background: "white"} },
             React.createElement("option", { value: "" }, "Select type..."),
-            ...TYPES.map(t => React.createElement("option", { key: t, value: t }, t))
+            ...TYPES.filter(t => hasVenmo || !isDeposit(t)).map(t => React.createElement("option", { key: t, value: t }, t))
           )
         ),
         React.createElement("div", null,
@@ -2942,14 +3018,14 @@ function App() {
           React.createElement("label", { style: ls }, "Transfer Direction *"),
           React.createElement("select", { value: form.transferDir, onChange: e => updateForm("transferDir", e.target.value),
             style: {...is, background: "white"} },
-            ...TRANSFER_DIRS.map(d => React.createElement("option", { key: d.value, value: d.value }, d.label))
+            ...TRANSFER_DIRS.filter(d => hasVenmo || !/venmo/.test(d.value)).map(d => React.createElement("option", { key: d.value, value: d.value }, d.label))
           )
         )
       : React.createElement("div", { style: { display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12, marginBottom: 12 } },
         !form.isSplit && React.createElement("div", null,
           React.createElement("label", { style: ls }, "Account *"),
           React.createElement("select", { value: form.account, onChange: e => updateForm("account", e.target.value), style: {...is, background: "white"} },
-            ...ACCOUNTS.map(a => React.createElement("option", { key: a, value: a }, a))
+            ...ACCOUNTS.filter(a => hasVenmo || a !== "Venmo").map(a => React.createElement("option", { key: a, value: a }, a))
           ),
           form.account === "Acorns" && React.createElement("div", { style: { marginTop: 4 } },
             React.createElement("label", { style: {...ls, fontSize: 11} }, "Sub-account"),
@@ -2971,7 +3047,7 @@ function App() {
       React.createElement("div", { style: { marginBottom: 12 } },
         React.createElement("label", { style: ls }, "Description *"),
         React.createElement("input", { type: "text", value: form.description, onChange: e => updateForm("description", e.target.value),
-          placeholder: "e.g. Lisa Flood, by Venmo", style: is })
+          placeholder: isDeposit(form.type) ? "Guest name, stay dates" : "e.g. Lisa Flood, by Venmo", style: is })
       ),
 
       // Amount + Notes
@@ -2984,7 +3060,12 @@ function App() {
               onChange: e => updateForm("amount", e.target.value), onWheel: e => e.currentTarget.blur(), placeholder: "0.00",
               style: {...is, paddingLeft: 24} })
           ),
-          form.type && form.type !== "Transfer" && (() => {
+          isDeposit(form.type) && React.createElement("div", { style: { fontSize: 11, color: "#b45309", marginTop: 4 } }, "Held for the guest, not income yet. To refund it or count it as income, use Deposits Held below."),
+          form.account === "Venmo" && form.type !== "Transfer" && (form.signOverride ? form.signOverride === "income" : isIncomeType(form.type)) && React.createElement("div", { style: { marginTop: 8 } },
+            React.createElement("label", { style: { ...ls, fontSize: 11 } }, "Venmo fee taken out (optional)"),
+            React.createElement("input", { type: "number", inputMode: "decimal", step: "0.01", min: "0", value: form.venmoFee, placeholder: "0.00",
+              onChange: e => updateForm("venmoFee", e.target.value), onWheel: e => e.currentTarget.blur(), style: { ...is, fontSize: 13 } })),
+          form.type && form.type !== "Transfer" && !isDeposit(form.type) && (() => {
             const autoIncome = isIncomeType(form.type);
             const effectiveIncome = form.signOverride ? form.signOverride === "income" : autoIncome;
             const isOverridden = form.signOverride !== null;
@@ -3101,22 +3182,10 @@ function App() {
         const row = { marginBottom: 6 };
         if (form.type === "Transfer") {
           const dir = TRANSFER_DIRS.find(d => d.value === form.transferDir) || TRANSFER_DIRS[0];
-          const involvesChase = form.transferDir !== "acorns-general-to-checking";
-          const chaseSign = form.transferDir === "chase-to-acorns-general" ? -1 : 1;
+          const note = form.transferDir === "acorns-general-to-checking" ? "Acorns total unchanged" : formatMoney(amt) + " moves; the Grand Total stays the same";
           return React.createElement("div", { style: ps },
             React.createElement("div", { style: { fontWeight: 600, marginBottom: 8, color: "#2c3e50" } }, "Preview: " + dir.label),
-            React.createElement("div", { style: { fontSize: 12, color: "#888", marginBottom: 6 } }, "No Main Ledger entry \u2014 balances still update"),
-            involvesChase && React.createElement("div", { style: row },
-              React.createElement("span", { style: { fontWeight: 600, color: "#1e40af" } }, "Chase: "),
-              "Transfer | " + form.date + " | " + form.description + " | " + formatMoney(chaseSign * amt)
-            ),
-            form.transferDir === "acorns-general-to-checking"
-              ? React.createElement("div", null,
-                  React.createElement("span", { style: { fontWeight: 600, color: "#166534" } }, "Acorns: "),
-                  "2 rows \u2014 General " + formatMoney(-amt) + ", Checking +" + formatMoney(amt) + " (total unchanged)")
-              : React.createElement("div", null,
-                  React.createElement("span", { style: { fontWeight: 600, color: "#166534" } }, "Acorns: "),
-                  "Transfer | " + form.date + " | " + form.description + " | " + formatMoney(-chaseSign * amt))
+            React.createElement("div", { style: { fontSize: 12, color: "#64748b" } }, note + ". No Main Ledger entry.")
           );
         }
         const previewIncome = form.signOverride ? form.signOverride === "income" : isIncomeType(form.type);
@@ -3171,7 +3240,7 @@ function App() {
             currentRR + " | Pair: " + currentAcct + " | " + form.type + " | " + form.date + " | " + (form.spender || "\u2014") + " | " + form.description + " | " + formatMoney(previewAmt)
           ),
           React.createElement("div", null,
-            React.createElement("span", { style: { fontWeight: 600, color: form.account === "Chase" ? "#1e40af" : "#166534" } }, (form.account || "Chase") + " Ledger: "),
+            React.createElement("span", { style: { fontWeight: 600, color: formAcct.fg } }, (form.account || "Chase") + " Ledger: "),
             currentAcct + " | Pair: " + currentRR + " | " + form.type + " | " + form.date + " | " + (form.spender || "\u2014") + " | " + form.description + " | " + formatMoney(previewAmt))
         );
       })(),
@@ -3219,8 +3288,8 @@ function App() {
               ? React.createElement("span", { style: { fontSize: 11, fontWeight: 600, padding: "2px 6px", borderRadius: 4,
                   background: "#fef3c7", color: "#92400e" } }, xferLabel)
               : React.createElement("span", { style: { fontSize: 11, fontWeight: 600, padding: "2px 6px", borderRadius: 4,
-                  background: tx.account==="Chase" ? "#dbeafe" : "#dcfce7",
-                  color: tx.account==="Chase" ? "#1e40af" : "#166534" } },
+                  background: acctStyle(tx.account).bg,
+                  color: acctStyle(tx.account).fg } },
                   tx.account === "Acorns" ? "Acorns (" + (tx.acornsSub === "General" ? "Gen" : "Chk") + ")" : tx.account),
               !isXfer && React.createElement("span", { style: { fontSize: 11, color: "#888" } }, tx.rrNum + " / " + tx.acctNum),
               React.createElement("span", { style: { fontSize: 13, fontWeight: 500 } }, isXfer ? "Transfer" : tx.type),
@@ -3255,6 +3324,8 @@ function App() {
           border: "1px solid #fbbf24", fontSize: 13, padding: "10px 20px", letterSpacing: 0.3 } },
         "↩️ Undo last batch")
     ),
+
+    hasVenmo && React.createElement(DepositsCard, { deposits, busy: processing, onRelease: releaseDeposit }),
 
     // ─── Transaction History ──────────────────────────────
     React.createElement("div", {
@@ -3296,8 +3367,8 @@ function App() {
             React.createElement("div", null,
               React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center" } },
                 React.createElement("span", { style: { fontSize: 10, fontWeight: 600, padding: "1px 5px", borderRadius: 3,
-                  background: tx.account==="Chase" ? "#dbeafe" : "#dcfce7",
-                  color: tx.account==="Chase" ? "#1e40af" : "#166534" } }, tx.acctNum),
+                  background: acctStyle(tx.account).bg,
+                  color: acctStyle(tx.account).fg } }, tx.acctNum),
                 React.createElement("span", { style: { fontSize: 10, color: "#aaa" } }, tx.rrNum),
                 React.createElement("span", null, tx.description)
               ),
