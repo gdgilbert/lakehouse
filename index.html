@@ -570,7 +570,7 @@ function generateStatementPDF(cv) {
     doc.text("All time: " + fmtM(allPL), W / 2, y + 19, { align: "center" });
   }
   doc.setTextColor(146, 64, 14); doc.setFontSize(7); doc.setFont("helvetica", "normal");
-  doc.text("Rental + Interest - Expenses (contributions are capital, not income; Projects excluded until the loan is repaid)", W / 2, y + plH - 2, { align: "center" });
+  doc.text("Rental + Interest - Expenses (contributions are capital, not income)", W / 2, y + plH - 2, { align: "center" });
   y += plH + 6;
 
   // ── Footer ──
@@ -662,7 +662,7 @@ function generateStatementEmailHTML(cv) {
       '<div style="font-size:11px;color:#92400e;text-transform:uppercase;font-weight:600;">Fiscal Year To Date Actual Profit / Loss</div>' +
       '<div style="font-size:24px;font-weight:800;color:' + plColor + ';margin:8px 0;">' + fmtM(ytdPL) + '</div>' +
       (allPL === null ? '' : '<div style="font-size:13px;font-weight:600;color:#92400e;margin-bottom:8px;">All time: ' + fmtM(allPL) + '</div>') +
-      '<div style="font-size:10px;color:#92400e;">Rental + Interest \u2212 Expenses (contributions are capital, not income; Projects excluded until the loan is repaid)</div>' +
+      '<div style="font-size:10px;color:#92400e;">Rental + Interest \u2212 Expenses (contributions are capital, not income)</div>' +
     '</div>' +
     // Footer
     '<div style="text-align:center;padding:16px;font-size:11px;color:#94a3b8;">' +
@@ -3607,7 +3607,7 @@ function App() {
               React.createElement("div", { style: { fontSize: 12, fontWeight: 600, color: "#92400e", textAlign: "center", marginBottom: 8 } },
                 inGreen ? "The lake house paid for itself this year \ud83c\udf05" : "Still investing in the place \u2014 that's normal early on."),
               React.createElement("div", { style: { fontSize: 10, color: "#92400e", lineHeight: 1.4, opacity: 0.85 } },
-                "Rental + Interest \u2212 Expenses (contributions are capital, not income; Projects excluded until the loan is repaid)")
+                "Rental + Interest \u2212 Expenses (contributions are capital, not income)")
             );
           })(),
 
