@@ -298,6 +298,10 @@ const computeYtdPL = (cv) => {
        - (Math.abs(cv.fyTotalExpense) - exclExp);
 };
 
+// Same figure since day one. null when the backend predates the All Time column.
+const computeAllTimePL = (cv) => cv.allIncome
+  ? computeYtdPL({ fyIncome: cv.allIncome, fyExpense: cv.allExpense, fyTotalExpense: cv.allTotalExpense }) : null;
+
 // Distinct, color-blind-friendly-ish palette for the dashboard expense-mix chart.
 const DASH_PALETTE = ["#2563eb", "#dc2626", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#475569", "#ea580c"];
 
@@ -482,8 +486,9 @@ function generateStatementPDF(cv) {
     doc.setFillColor(fillR, fillG, fillB); doc.rect(mL, y, cW, h, "F");
   };
   // Table row: label (left), val1 (right col 1), val2 (right col 2)
-  var col1X = W - mR - 60, col2X = W - mR - 5;
-  var tRow = function(label, v1, v2, opts) {
+  var hasAll = !!cv.allIncome;
+  var col3X = W - mR - 5, col2X = hasAll ? W - mR - 38 : col3X, col1X = hasAll ? W - mR - 71 : W - mR - 60;
+  var tRow = function(label, v1, v2, v3, opts) {
     opts = opts || {};
     if (opts.bg) { doc.setFillColor(opts.bg[0], opts.bg[1], opts.bg[2]); doc.rect(mL, y - 4, cW, 7, "F"); }
     doc.setFont("helvetica", opts.bold ? "bold" : "normal");
@@ -492,6 +497,7 @@ function generateStatementPDF(cv) {
     doc.text(opts.indent ? "     " + label : label, mL + 2, y);
     if (v1) doc.text(v1, col1X, y, { align: "right" });
     if (v2) { doc.setTextColor(100, 116, 139); doc.text(v2, col2X, y, { align: "right" }); }
+    if (v3 && hasAll) { doc.setTextColor(100, 116, 139); doc.text(v3, col3X, y, { align: "right" }); }
     doc.setTextColor(30, 30, 30);
     y += 7;
   };
@@ -515,28 +521,29 @@ function generateStatementPDF(cv) {
   doc.setFontSize(8); doc.setFont("helvetica", "bold"); doc.setTextColor(100, 116, 139);
   doc.text("This Month", col1X, y, { align: "right" });
   doc.text("Fiscal YTD", col2X, y, { align: "right" });
+  if (hasAll) doc.text("All Time", col3X, y, { align: "right" });
   y += 6;
 
   // ── Income ──
-  tRow("Total Income", fmtM(cv.totalIncome), fmtM(cv.fyTotalIncome),
+  tRow("Total Income", fmtM(cv.totalIncome), fmtM(cv.fyTotalIncome), hasAll ? fmtM(cv.allTotalIncome) : "",
     { bold: true, color: [22, 163, 74], bg: [240, 253, 244] });
   Object.keys(cv.monthIncome || {}).forEach(function(k) {
-    tRow(k, fmtM(cv.monthIncome[k]), fmtM(cv.fyIncome[k]), { indent: true });
+    tRow(k, fmtM(cv.monthIncome[k]), fmtM(cv.fyIncome[k]), hasAll ? fmtM(cv.allIncome[k]) : "", { indent: true });
   });
   y += 3;
 
   // ── Expenses ──
-  tRow("Total Expenses", fmtM(cv.totalExpense), fmtM(cv.fyTotalExpense),
+  tRow("Total Expenses", fmtM(cv.totalExpense), fmtM(cv.fyTotalExpense), hasAll ? fmtM(cv.allTotalExpense) : "",
     { bold: true, color: [220, 38, 38], bg: [254, 242, 242] });
   Object.keys(cv.monthExpense || {}).forEach(function(k) {
-    tRow(k, fmtM(Math.abs(cv.monthExpense[k])), fmtM(Math.abs(cv.fyExpense[k])), { indent: true });
+    tRow(k, fmtM(0 - cv.monthExpense[k]), fmtM(0 - cv.fyExpense[k]), hasAll ? fmtM(0 - cv.allExpense[k]) : "", { indent: true });
   });
   y += 3;
 
   // ── Net ──
   hr();
   var netColor = cv.net >= 0 ? [22, 163, 74] : [220, 38, 38];
-  tRow("TOTAL MONTHLY NET", fmtM(cv.net), "", { bold: true, size: 11, color: netColor });
+  tRow("TOTAL MONTHLY NET", fmtM(cv.net), "", "", { bold: true, size: 11, color: netColor });
   y += 4;
 
   // ── Ending Balance ──
@@ -549,17 +556,22 @@ function generateStatementPDF(cv) {
   y += 16;
 
   // ── YTD Profit / Loss ──
-  var ytdPL = computeYtdPL(cv);
+  var ytdPL = computeYtdPL(cv), allPL = computeAllTimePL(cv);
   var plColor = ytdPL >= 0 ? [22, 163, 74] : [220, 38, 38];
-  doc.setFillColor(254, 243, 199); doc.rect(mL, y, cW, 20, "F");
-  doc.setDrawColor(245, 158, 11); doc.rect(mL, y, cW, 20, "S");
+  var plH = allPL === null ? 20 : 26;
+  doc.setFillColor(254, 243, 199); doc.rect(mL, y, cW, plH, "F");
+  doc.setDrawColor(245, 158, 11); doc.rect(mL, y, cW, plH, "S");
   doc.setTextColor(146, 64, 14); doc.setFontSize(8); doc.setFont("helvetica", "bold");
-  doc.text("YEAR TO DATE ACTUAL PROFIT / LOSS", W / 2, y + 5, { align: "center" });
+  doc.text("FISCAL YEAR TO DATE ACTUAL PROFIT / LOSS", W / 2, y + 5, { align: "center" });
   doc.setTextColor(plColor[0], plColor[1], plColor[2]); doc.setFontSize(18); doc.setFont("helvetica", "bold");
   doc.text(fmtM(ytdPL), W / 2, y + 13, { align: "center" });
+  if (allPL !== null) {
+    doc.setTextColor(146, 64, 14); doc.setFontSize(10); doc.setFont("helvetica", "bold");
+    doc.text("All time: " + fmtM(allPL), W / 2, y + 19, { align: "center" });
+  }
   doc.setTextColor(146, 64, 14); doc.setFontSize(7); doc.setFont("helvetica", "normal");
-  doc.text("Year-to-date Rental + Interest - Expenses (contributions are capital, not income; Projects excluded until the loan is repaid)", W / 2, y + 18, { align: "center" });
-  y += 26;
+  doc.text("Rental + Interest - Expenses (contributions are capital, not income; Projects excluded until the loan is repaid)", W / 2, y + plH - 2, { align: "center" });
+  y += plH + 6;
 
   // ── Footer ──
   doc.setTextColor(148, 163, 184); doc.setFontSize(9); doc.setFont("helvetica", "normal");
@@ -576,7 +588,8 @@ function generateStatementPDF(cv) {
 
 function generateStatementEmailHTML(cv) {
   var fmtM = formatMoney;
-  var ytdPL = computeYtdPL(cv);
+  var ytdPL = computeYtdPL(cv), allPL = computeAllTimePL(cv);
+  var allTd = function(v, pad) { return cv.allIncome ? '<td style="text-align:right;padding:' + pad + ';color:#64748b;font-style:italic;">' + fmtM(v) + '</td>' : ''; };
   var plColor = ytdPL >= 0 ? "#16a34a" : "#dc2626";
   var netColor = cv.net >= 0 ? "#16a34a" : "#dc2626";
   var ebColor = cv.endingBalance >= 0 ? "#16a34a" : "#dc2626";
@@ -585,14 +598,14 @@ function generateStatementEmailHTML(cv) {
   Object.keys(cv.monthIncome || {}).forEach(function(k) {
     incomeRows += '<tr><td style="padding:6px 8px 6px 28px;font-size:13px;">' + k + '</td>' +
       '<td style="text-align:right;padding:6px 8px;font-size:13px;">' + fmtM(cv.monthIncome[k]) + '</td>' +
-      '<td style="text-align:right;padding:6px 8px;font-size:13px;color:#64748b;font-style:italic;">' + fmtM(cv.fyIncome[k]) + '</td></tr>';
+      '<td style="text-align:right;padding:6px 8px;font-size:13px;color:#64748b;font-style:italic;">' + fmtM(cv.fyIncome[k]) + '</td>' + allTd((cv.allIncome || {})[k], "6px 8px;font-size:13px") + '</tr>';
   });
 
   var expenseRows = "";
   Object.keys(cv.monthExpense || {}).forEach(function(k) {
     expenseRows += '<tr><td style="padding:6px 8px 6px 28px;font-size:13px;">' + k + '</td>' +
-      '<td style="text-align:right;padding:6px 8px;font-size:13px;">' + fmtM(Math.abs(cv.monthExpense[k])) + '</td>' +
-      '<td style="text-align:right;padding:6px 8px;font-size:13px;color:#64748b;font-style:italic;">' + fmtM(Math.abs(cv.fyExpense[k])) + '</td></tr>';
+      '<td style="text-align:right;padding:6px 8px;font-size:13px;">' + fmtM(0 - cv.monthExpense[k]) + '</td>' +
+      '<td style="text-align:right;padding:6px 8px;font-size:13px;color:#64748b;font-style:italic;">' + fmtM(0 - cv.fyExpense[k]) + '</td>' + allTd(0 - (cv.allExpense || {})[k], "6px 8px;font-size:13px") + '</tr>';
   });
 
   return '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#fff;">' +
@@ -615,18 +628,19 @@ function generateStatementEmailHTML(cv) {
         '<td style="padding:6px 8px;font-size:11px;color:#64748b;font-weight:bold;"></td>' +
         '<td style="text-align:right;padding:6px 8px;font-size:11px;color:#64748b;font-weight:bold;">This Month</td>' +
         '<td style="text-align:right;padding:6px 8px;font-size:11px;color:#64748b;font-weight:bold;">Fiscal YTD</td>' +
+        (cv.allIncome ? '<td style="text-align:right;padding:6px 8px;font-size:11px;color:#64748b;font-weight:bold;">All Time</td>' : '') +
       '</tr>' +
     // Income
       '<tr style="background:#f0fdf4;">' +
         '<td style="padding:8px;font-weight:bold;color:#16a34a;">Total Income</td>' +
         '<td style="text-align:right;padding:8px;font-weight:bold;color:#16a34a;">' + fmtM(cv.totalIncome) + '</td>' +
-        '<td style="text-align:right;padding:8px;font-style:italic;color:#64748b;">' + fmtM(cv.fyTotalIncome) + '</td>' +
+        '<td style="text-align:right;padding:8px;font-style:italic;color:#64748b;">' + fmtM(cv.fyTotalIncome) + '</td>' + allTd(cv.allTotalIncome, "8px") +
       '</tr>' + incomeRows +
     // Expenses
       '<tr style="background:#fef2f2;">' +
         '<td style="padding:8px;font-weight:bold;color:#dc2626;">Total Expenses</td>' +
         '<td style="text-align:right;padding:8px;font-weight:bold;color:#dc2626;">' + fmtM(cv.totalExpense) + '</td>' +
-        '<td style="text-align:right;padding:8px;font-style:italic;color:#64748b;">' + fmtM(cv.fyTotalExpense) + '</td>' +
+        '<td style="text-align:right;padding:8px;font-style:italic;color:#64748b;">' + fmtM(cv.fyTotalExpense) + '</td>' + allTd(cv.allTotalExpense, "8px") +
       '</tr>' + expenseRows +
     '</table>' +
     // Net
@@ -645,9 +659,10 @@ function generateStatementEmailHTML(cv) {
     '</div>' +
     // YTD P/L
     '<div style="background:linear-gradient(135deg,#fef3c7,#fde68a);padding:16px;margin:16px;border:1px solid #f59e0b;border-radius:8px;text-align:center;">' +
-      '<div style="font-size:11px;color:#92400e;text-transform:uppercase;font-weight:600;">Year To Date Actual Profit / Loss</div>' +
+      '<div style="font-size:11px;color:#92400e;text-transform:uppercase;font-weight:600;">Fiscal Year To Date Actual Profit / Loss</div>' +
       '<div style="font-size:24px;font-weight:800;color:' + plColor + ';margin:8px 0;">' + fmtM(ytdPL) + '</div>' +
-      '<div style="font-size:10px;color:#92400e;">Year-to-date Rental + Interest \u2212 Expenses (contributions are capital, not income; Projects excluded until the loan is repaid)</div>' +
+      (allPL === null ? '' : '<div style="font-size:13px;font-weight:600;color:#92400e;margin-bottom:8px;">All time: ' + fmtM(allPL) + '</div>') +
+      '<div style="font-size:10px;color:#92400e;">Rental + Interest \u2212 Expenses (contributions are capital, not income; Projects excluded until the loan is repaid)</div>' +
     '</div>' +
     // Footer
     '<div style="text-align:center;padding:16px;font-size:11px;color:#94a3b8;">' +
@@ -1322,6 +1337,8 @@ function App() {
           monthExpense: s.monthExpense || {},
           fyIncome: s.fyIncome || {},
           fyExpense: s.fyExpense || {},
+          allTotalIncome: s.allTotalIncome, allTotalExpense: s.allTotalExpense,
+          allIncome: s.allIncome, allExpense: s.allExpense,
         });
         // Celebrate a profitable close — the whole point of owning the place.
         try { if (computeYtdPL({ fyIncome: s.fyIncome || {}, fyExpense: s.fyExpense || {}, fyTotalExpense: s.fyTotalExpense }) >= 0) fireConfetti(); } catch (e) {}
@@ -1355,6 +1372,8 @@ function App() {
           fyTotalIncome: s.fyTotalIncome, fyTotalExpense: s.fyTotalExpense,
           monthIncome: s.monthIncome || {}, monthExpense: s.monthExpense || {},
           fyIncome: s.fyIncome || {}, fyExpense: s.fyExpense || {},
+          allTotalIncome: s.allTotalIncome, allTotalExpense: s.allTotalExpense,
+          allIncome: s.allIncome, allExpense: s.allExpense,
           preview: true
         });
       } else {
@@ -1607,7 +1626,7 @@ function App() {
       // Title
       React.createElement("h2", {
         style: { color: "white", fontSize: 20, fontWeight: 700, marginBottom: 16, textShadow: "0 1px 4px rgba(0,0,0,0.5)" }
-      }, "\uD83D\uDCCA " + cv.category + " \u2014 Fiscal Year Summary"),
+      }, "\uD83D\uDCCA " + cv.category + " \u2014 All-Time Summary"),
       // Error
       cv.error && React.createElement("div", {
         style: { background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: 14, color: "#dc2626", fontSize: 13, marginBottom: 16 }
@@ -1618,7 +1637,7 @@ function App() {
       }, "Loading statement periods..."),
       // Results
       cv.periods && !cv.loading && (() => {
-        const summaryTitle = cv.category + " - Fiscal Year Summary";
+        const summaryTitle = cv.category + " - All-Time Summary";
 
         const generateSummaryPDF = () => {
           var jsPDF = window.jspdf.jsPDF;
@@ -1657,7 +1676,7 @@ function App() {
           doc.setDrawColor(200); doc.line(mL, y, W - mR, y); y += 5;
           doc.setFillColor(30, 41, 59); doc.rect(mL, y - 4, cW, 10, "F");
           doc.setTextColor(255, 255, 255); doc.setFontSize(12); doc.setFont("helvetica", "bold");
-          doc.text("Fiscal Year Total:", mL + 3, y + 2);
+          doc.text("All-Time Total:", mL + 3, y + 2);
           doc.text(fmtM(isExpense ? -total : total), W - mR - 3, y + 2, { align: "right" });
           y += 16;
 
@@ -1686,8 +1705,8 @@ function App() {
                 pdfFilename: pdf.filename,
                 recipients: reportEmails.trim(), token: scriptToken,
                 subject: "Lake House - " + summaryTitle,
-                htmlBody: "<p>Attached is the fiscal year summary for: <strong>" + cv.category + "</strong></p>" +
-                  "<p>" + cv.periods.length + " periods, Fiscal Year Total: " + formatMoney(isExpense ? -total : total) + "</p>" +
+                htmlBody: "<p>Attached is the all-time summary for: <strong>" + cv.category + "</strong></p>" +
+                  "<p>" + cv.periods.length + " periods, All-Time Total: " + formatMoney(isExpense ? -total : total) + "</p>" +
                   "<p style='color:#94a3b8;font-size:12px;'>Generated by Rough River Lake House Transaction System</p>"
               })
             });
@@ -1754,7 +1773,7 @@ function App() {
               style: { display: "flex", justifyContent: "space-between", padding: "12px " + (isMobile ? "0" : "12px"),
                 background: "#1e293b", borderRadius: 8, fontWeight: 700, fontSize: 14, marginTop: 8, color: "white" }
             },
-              React.createElement("div", null, "Fiscal Year Total"),
+              React.createElement("div", null, "All-Time Total"),
               React.createElement("div", { style: { textAlign: "right",
                 color: isExpense ? "#f87171" : "#4ade80" } },
                 formatMoney(isExpense ? -total : total))
@@ -2448,7 +2467,7 @@ function App() {
     );
     const kpiRow = React.createElement("div", {
       style: { display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(3, 1fr)", gap: 10, marginBottom: 16 } },
-      kpi("YTD Profit / Loss", formatMoney(d.ytdPL), d.ytdPL >= 0 ? "#16a34a" : "#dc2626", "Rental + Interest − Expenses"),
+      kpi("All-Time Profit / Loss", formatMoney(d.ytdPL), d.ytdPL >= 0 ? "#16a34a" : "#dc2626", "Rental + Interest − Expenses"),
       kpi("Total Rental Income", formatMoney(d.totalRental), "#16a34a", d.bookings + " booking" + (d.bookings !== 1 ? "s" : "")),
       kpi("Rental Bookings", String(d.bookings), "#2563eb", "income entries"),
       kpi("Avg Monthly Expenses", formatMoney(d.avgMonthlyExpense), "#dc2626", "over " + d.months.length + " month" + (d.months.length !== 1 ? "s" : "")),
@@ -3474,7 +3493,10 @@ function App() {
         // Helper: one row in the statement table
         // Helper to convert statement date MM/DD/YYYY to YYYY-MM-DD for queries
         var toISO = function(s) { var p = s.split("/"); return p[2] + "-" + p[0] + "-" + p[1]; };
-        var sRow = function(label, thisMonth, fy, opts) {
+        var hasAll = !!cv.allIncome;
+        // Phones: three money columns leave no room for a name, so the name gets its own line.
+        var stack = hasAll && isMobile;
+        var sRow = function(label, thisMonth, fy, all, opts) {
           opts = opts || {};
           var isBold  = opts.bold;
           var color   = opts.color || "#1e293b";
@@ -3484,17 +3506,18 @@ function App() {
           var clickable = !!opts.onClick;
           return React.createElement("div", {
             onClick: opts.onClick || undefined,
-            style: { display: "grid", gridTemplateColumns: "1fr 100px 100px", gap: 4, padding: "5px 8px",
+            style: { display: "grid", gridTemplateColumns: stack ? "1fr 1fr 1fr" : hasAll ? "1fr 100px 100px 100px" : "1fr 100px 100px", gap: stack ? 2 : 4, padding: "5px 8px",
               background: bg, fontWeight: isBold ? 700 : 400, color: color, fontSize: 13,
               borderTop: border ? "2px solid " + (opts.borderColor || "#e2e8f0") : "none",
               borderRadius: opts.radiusTop ? "6px 6px 0 0" : opts.radiusBot ? "0 0 6px 6px" : 0,
               cursor: clickable ? "pointer" : "default" }
           },
-            React.createElement("div", { style: { paddingLeft: indent ? 16 : 0,
+            (label || !stack) && React.createElement("div", { style: { paddingLeft: indent ? (stack ? 8 : 16) : 0, gridColumn: stack ? "1 / -1" : "auto",
               textDecoration: clickable ? "underline" : "none",
               textDecorationColor: clickable ? "#cbd5e1" : "transparent" } }, label),
             React.createElement("div", { style: { textAlign: "right" } }, thisMonth),
-            React.createElement("div", { style: { textAlign: "right", fontStyle: "italic", color: "#64748b" } }, fy)
+            React.createElement("div", { style: { textAlign: "right", fontStyle: "italic", color: "#64748b" } }, fy),
+            hasAll && React.createElement("div", { style: { textAlign: "right", fontStyle: "italic", color: "#64748b" } }, all)
           );
         };
 
@@ -3518,13 +3541,13 @@ function App() {
           ),
 
           // ── Column headers ──
-          sRow("", "This Month", "Fiscal YTD", { bold: true, color: "#64748b", bg: "#f1f5f9" }),
+          sRow("", "This Month", "Fiscal YTD", "All Time", { bold: true, color: "#64748b", bg: "#f1f5f9" }),
 
           // ── Income section ──
-          sRow("Total Income", formatMoney(cv.totalIncome), formatMoney(cv.fyTotalIncome),
+          sRow("Total Income", formatMoney(cv.totalIncome), formatMoney(cv.fyTotalIncome), hasAll && formatMoney(cv.allTotalIncome),
             { bold: true, color: "#16a34a", bg: "#f0fdf4", borderTop: true, borderColor: "#bbf7d0", radiusTop: true }),
           incomeKeys.map(function(k, i) {
-            return sRow(k, formatMoney(cv.monthIncome[k]), formatMoney(cv.fyIncome[k]),
+            return sRow(k, formatMoney(cv.monthIncome[k]), formatMoney(cv.fyIncome[k]), hasAll && formatMoney(cv.allIncome[k]),
               { indent: true, bg: i % 2 === 0 ? "#fafffe" : "#f0fdf4",
                 radiusBot: i === incomeKeys.length - 1,
                 onClick: function() { queryCategorySummary(k, "income"); } });
@@ -3534,10 +3557,10 @@ function App() {
           React.createElement("div", { style: { height: 10 } }),
 
           // ── Expense section ──
-          sRow("Total Expenses", formatMoney(cv.totalExpense), formatMoney(cv.fyTotalExpense),
+          sRow("Total Expenses", formatMoney(cv.totalExpense), formatMoney(cv.fyTotalExpense), hasAll && formatMoney(cv.allTotalExpense),
             { bold: true, color: "#dc2626", bg: "#fef2f2", borderTop: true, borderColor: "#fecaca", radiusTop: true }),
           expenseKeys.map(function(k, i) {
-            return sRow(k, formatMoney(Math.abs(cv.monthExpense[k])), formatMoney(Math.abs(cv.fyExpense[k])),
+            return sRow(k, formatMoney(0 - cv.monthExpense[k]), formatMoney(0 - cv.fyExpense[k]), hasAll && formatMoney(0 - cv.allExpense[k]),
               { indent: true, bg: i % 2 === 0 ? "#fffafa" : "#fef2f2",
                 radiusBot: i === expenseKeys.length - 1,
                 onClick: function() { queryCategorySummary(k, "expense"); } });
@@ -3545,7 +3568,7 @@ function App() {
 
           // ── Net ──
           React.createElement("div", { style: { height: 10 } }),
-          sRow("TOTAL MONTHLY NET", formatMoney(cv.net), "",
+          sRow("TOTAL MONTHLY NET", formatMoney(cv.net), "", "",
             { bold: true, color: cv.net >= 0 ? "#16a34a" : "#dc2626", bg: "#f8fafc",
               borderTop: true, borderColor: "#cbd5e1" }),
 
@@ -3563,7 +3586,7 @@ function App() {
 
           // ── YTD Actual Profit or Loss ──
           (function() {
-            var ytdPL = computeYtdPL(cv);
+            var ytdPL = computeYtdPL(cv), allPL = computeAllTimePL(cv);
             var inGreen = ytdPL >= 0;
             var plColor = inGreen ? "#16a34a" : "#dc2626";
             return React.createElement("div", { style: {
@@ -3572,15 +3595,16 @@ function App() {
               boxShadow: "0 2px 8px rgba(245,158,11,0.15)",
               animation: inGreen ? "glowPulse 2.6s ease 1" : "none" } },
               React.createElement("div", { style: { fontSize: 11, color: "#92400e", textTransform: "uppercase",
-                letterSpacing: 0.5, fontWeight: 600, marginBottom: 8 } }, "Year To Date Actual Profit / Loss"),
+                letterSpacing: 0.5, fontWeight: 600, marginBottom: 8 } }, "Fiscal Year To Date Actual Profit / Loss"),
               inGreen
                 ? React.createElement(CountUp, { value: ytdPL, duration: 750, format: formatMoney,
                     style: { display: "block", fontSize: 26, fontWeight: 800, color: plColor, textAlign: "center", marginBottom: 6 } })
                 : React.createElement("div", { style: { fontSize: 24, fontWeight: 800, color: plColor, textAlign: "center", marginBottom: 6 } }, formatMoney(ytdPL)),
+              allPL !== null && React.createElement("div", { style: { fontSize: 13, fontWeight: 700, color: "#92400e", textAlign: "center", marginBottom: 6 } }, "All time: " + formatMoney(allPL)),
               React.createElement("div", { style: { fontSize: 12, fontWeight: 600, color: "#92400e", textAlign: "center", marginBottom: 8 } },
                 inGreen ? "The lake house paid for itself this year \ud83c\udf05" : "Still investing in the place \u2014 that's normal early on."),
               React.createElement("div", { style: { fontSize: 10, color: "#92400e", lineHeight: 1.4, opacity: 0.85 } },
-                "Year-to-date Rental + Interest \u2212 Expenses (contributions are capital, not income; Projects excluded until the loan is repaid)")
+                "Rental + Interest \u2212 Expenses (contributions are capital, not income; Projects excluded until the loan is repaid)")
             );
           })(),
 
