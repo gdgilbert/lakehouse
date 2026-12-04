@@ -3241,7 +3241,16 @@ function App() {
           ),
           React.createElement("div", null,
             React.createElement("span", { style: { fontWeight: 600, color: formAcct.fg } }, (form.account || "Chase") + " Ledger: "),
-            currentAcct + " | Pair: " + currentRR + " | " + form.type + " | " + form.date + " | " + (form.spender || "\u2014") + " | " + form.description + " | " + formatMoney(previewAmt))
+            currentAcct + " | Pair: " + currentRR + " | " + form.type + " | " + form.date + " | " + (form.spender || "\u2014") + " | " + form.description + " | " + formatMoney(previewAmt)),
+          ...(form.account === "Venmo" && previewIncome && parseFloat(form.venmoFee) > 0 ? (() => {
+            // The fee is saved as its own expense, using the next number in each ledger
+            const next = (n) => n.slice(0, 2) + String(+n.slice(2) + 1).padStart(3, "0");
+            const rr = next(currentRR), ve = next(currentAcct);
+            const rest = " | General Expense | " + form.date + " | \u2014 | Venmo fee: " + form.description + " | " + formatMoney(-parseFloat(form.venmoFee));
+            return [["Main Ledger: ", "#2980b9", rr + " | Pair: " + ve], ["Venmo Ledger: ", formAcct.fg, ve + " | Pair: " + rr]].map(([label, color, ids]) =>
+              React.createElement("div", { key: label, style: { marginTop: 6 } },
+                React.createElement("span", { style: { fontWeight: 600, color } }, label), ids + rest));
+          })() : [])
         );
       })(),
 
